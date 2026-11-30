@@ -83,6 +83,10 @@ namespace CodeDiffStudio.Core
                 results.LineDifferences.Add(lineDifference);
             }
 
+            results.DifferenceBlocks = this.BuildDifferenceBlocks(
+                results.LineDifferences,
+                cancellationToken);
+
             cancellationToken.ThrowIfCancellationRequested();
             return results;
         }
@@ -159,6 +163,84 @@ namespace CodeDiffStudio.Core
             }
 
             return matchingLineTable;
+        }
+
+        /// <summary>
+        /// Groups consecutive changed lines into ordered difference blocks.
+        /// </summary>
+        /// <param name="lineDifferences">The ordered comparison lines.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>The ordered difference blocks.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before grouping completed.
+        /// </exception>
+        private IReadOnlyList<DifferenceBlock> BuildDifferenceBlocks(
+            IReadOnlyList<LineDifference> lineDifferences,
+            CancellationToken cancellationToken)
+        {
+            List<DifferenceBlock> blocks = new List<DifferenceBlock>();
+            int originalIndex = 0;
+            int newIndex = 0;
+            int originalStartIndex = 0;
+            int newStartIndex = 0;
+            int originalLineCount = 0;
+            int newLineCount = 0;
+
+            foreach (LineDifference line in lineDifferences)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (line.DifferenceType == DifferenceType.Unchanged)
+                {
+                    if (originalLineCount > 0 || newLineCount > 0)
+                    {
+                        blocks.Add(new DifferenceBlock(
+                            originalStartIndex,
+                            originalLineCount,
+                            newStartIndex,
+                            newLineCount));
+
+                        originalLineCount = 0;
+                        newLineCount = 0;
+                    }
+
+                    originalIndex++;
+                    newIndex++;
+                }
+                else
+                {
+                    if (originalLineCount == 0 && newLineCount == 0)
+                    {
+                        originalStartIndex = originalIndex;
+                        newStartIndex = newIndex;
+                    }
+
+                    if (line.DifferenceType != DifferenceType.Added)
+                    {
+                        originalLineCount++;
+                        originalIndex++;
+                    }
+
+                    if (line.DifferenceType != DifferenceType.Removed)
+                    {
+                        newLineCount++;
+                        newIndex++;
+                    }
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (originalLineCount > 0 || newLineCount > 0)
+            {
+                blocks.Add(new DifferenceBlock(
+                    originalStartIndex,
+                    originalLineCount,
+                    newStartIndex,
+                    newLineCount));
+            }
+
+            return blocks.AsReadOnly();
         }
 
         /// <summary>
