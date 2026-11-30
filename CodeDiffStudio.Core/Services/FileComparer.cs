@@ -133,6 +133,64 @@ namespace CodeDiffStudio.Core
         }
 
         /// <summary>
+        /// Finds one changed range without allocating a matching table.
+        /// </summary>
+        /// <param name="originalText">The original line text.</param>
+        /// <param name="newText">The new line text.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>
+        /// One range excluding the matching prefix and suffix, or an empty collection for identical text.
+        /// </returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before comparison completed.
+        /// </exception>
+        private IReadOnlyList<CharacterDifference> BuildCharacterFallback(
+            string originalText,
+            string newText,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            int startIndex = 0;
+
+            while (startIndex < originalText.Length &&
+                startIndex < newText.Length &&
+                originalText[startIndex] == newText[startIndex])
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                startIndex++;
+            }
+
+            int originalEnd = originalText.Length;
+            int newEnd = newText.Length;
+
+            while (originalEnd > startIndex &&
+                newEnd > startIndex &&
+                originalText[originalEnd - 1] == newText[newEnd - 1])
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                originalEnd--;
+                newEnd--;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (originalEnd == startIndex && newEnd == startIndex)
+            {
+                return Array.Empty<CharacterDifference>();
+            }
+
+            return Array.AsReadOnly(new[]
+            {
+                new CharacterDifference(
+                    startIndex,
+                    originalEnd - startIndex,
+                    startIndex,
+                    newEnd - startIndex),
+            });
+        }
+
+        /// <summary>
         /// Builds the table of remaining matching UTF-16 code units.
         /// </summary>
         /// <param name="originalText">The original line text.</param>
@@ -197,6 +255,22 @@ namespace CodeDiffStudio.Core
             string newText,
             CancellationToken cancellationToken)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            const long maximumMatchingCells = 1_000_000;
+
+            long matchingCells =
+                ((long)originalText.Length + 1) *
+                ((long)newText.Length + 1);
+
+            if (matchingCells > maximumMatchingCells)
+            {
+                return this.BuildCharacterFallback(
+                    originalText,
+                    newText,
+                    cancellationToken);
+            }
+
             int[,] matchingTable = this.BuildMatchingCharacterTable(
                 originalText,
                 newText,

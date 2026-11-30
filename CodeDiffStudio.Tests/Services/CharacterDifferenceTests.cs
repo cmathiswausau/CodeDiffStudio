@@ -111,5 +111,51 @@ namespace CodeDiffStudio.Tests
                 0,
                 results.LineDifferences[0].CharacterDifferences.Count);
         }
+
+        /// <summary>
+        /// Verifies that long lines use a bounded-memory range while preserving matching prefixes
+        /// and suffixes.
+        /// </summary>
+        /// <param name="originalMiddle">The original changed middle.</param>
+        /// <param name="newMiddle">The new changed middle.</param>
+        [TestMethod]
+        [DataRow("X", "Y")]
+        [DataRow("", "X")]
+        [DataRow("X", "")]
+        [DataRow("XsameY", "PsameQ")]
+        public void LongModifiedLinesUseFallbackRange(
+            string originalMiddle,
+            string newMiddle)
+        {
+            string prefix = new string('a', 25_000);
+            string suffix = new string('b', 25_000);
+
+            CodeDiffStudio.Core.FileComparer comparer =
+                new CodeDiffStudio.Core.FileComparer();
+
+            CodeDiffStudio.Core.ComparisonResults results =
+                comparer.CompareText(
+                    prefix + originalMiddle + suffix,
+                    prefix + newMiddle + suffix);
+
+            Assert.AreEqual(1, results.LineDifferences.Count);
+
+            CodeDiffStudio.Core.LineDifference line =
+                results.LineDifferences[0];
+
+            Assert.AreEqual(
+                CodeDiffStudio.Core.DifferenceType.Modified,
+                line.DifferenceType);
+
+            Assert.AreEqual(1, line.CharacterDifferences.Count);
+
+            CodeDiffStudio.Core.CharacterDifference difference =
+                line.CharacterDifferences[0];
+
+            Assert.AreEqual(prefix.Length, difference.OriginalStartIndex);
+            Assert.AreEqual(originalMiddle.Length, difference.OriginalLength);
+            Assert.AreEqual(prefix.Length, difference.NewStartIndex);
+            Assert.AreEqual(newMiddle.Length, difference.NewLength);
+        }
     }
 }
