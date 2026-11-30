@@ -87,6 +87,10 @@ namespace CodeDiffStudio.Core
                 results.LineDifferences,
                 cancellationToken);
 
+            results.DisplayRows = this.BuildDisplayRows(
+                results.LineDifferences,
+                cancellationToken);
+
             cancellationToken.ThrowIfCancellationRequested();
             return results;
         }
@@ -117,6 +121,47 @@ namespace CodeDiffStudio.Core
                 cancellationToken);
 
             return this.Compare(originalLines, newLines, cancellationToken);
+        }
+
+        /// <summary>
+        /// Maps ordered comparison lines to aligned display rows.
+        /// </summary>
+        /// <param name="lineDifferences">The ordered comparison lines.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>The rows in display order.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before mapping completed.
+        /// </exception>
+        private IReadOnlyList<DisplayRow> BuildDisplayRows(
+            IReadOnlyList<LineDifference> lineDifferences,
+            CancellationToken cancellationToken)
+        {
+            List<DisplayRow> rows = new List<DisplayRow>();
+
+            foreach (LineDifference line in lineDifferences)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                int? originalLineNumber = null;
+                int? newLineNumber = null;
+
+                if (line.DifferenceType != DifferenceType.Added)
+                {
+                    originalLineNumber = line.OriginalLineNumber;
+                }
+
+                if (line.DifferenceType != DifferenceType.Removed)
+                {
+                    newLineNumber = line.NewLineNumber;
+                }
+
+                rows.Add(new DisplayRow(
+                    originalLineNumber,
+                    newLineNumber));
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return rows.AsReadOnly();
         }
 
         /// <summary>
