@@ -25,6 +25,18 @@ namespace CodeDiffStudio.Core
         }
 
         /// <summary>
+        /// Gets the aligned rows in display order, with null source line numbers representing gaps.
+        /// </summary>
+        public IReadOnlyList<DisplayRow> DisplayRows { get; internal set; }
+            = Array.Empty<DisplayRow>();
+
+        /// <summary>
+        /// Gets the ordered groups of consecutive changed lines produced by the comparison.
+        /// </summary>
+        public IReadOnlyList<DifferenceBlock> DifferenceBlocks { get; internal set; }
+            = Array.Empty<DifferenceBlock>();
+
+        /// <summary>
         /// Gets the number of differences found in the comparison.
         /// </summary>
         public int DifferenceCount
