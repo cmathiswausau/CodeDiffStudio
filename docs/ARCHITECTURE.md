@@ -38,8 +38,26 @@ Text comparison preserves CRLF, LF, CR, and final-newline differences.
 Comparison methods accept an optional CancellationToken and check it
 during processing. Cancellation throws OperationCanceledException.
 
-File-reading failures propagate as exceptions for the WPF layer to
-report. A dedicated application failure model is not yet implemented.
+## Failure contracts
+
+Core uses typed .NET exceptions rather than custom failure classes.
+
+- ArgumentNullException: the file path is null.
+- ArgumentException: the file path is empty or whitespace.
+- IOException and its subclasses: file-reading failures, including
+  missing files or directories.
+- UnauthorizedAccessException: access to the file is denied.
+- OperationCanceledException: a read or comparison is cancelled.
+
+ITextFileReader documents the file-reading exception contract.
+IFileComparer documents comparison cancellation.
+
+The WPF layer currently catches IOException and UnauthorizedAccessException
+and displays a recovery message. UI cancellation handling remains unfinished;
+Core cancellation support does not imply that a UI Cancel control exists.
+
+Programming errors and unexpected exceptions are not converted into
+ordinary file-access messages.
 
 ## Test ownership
 
