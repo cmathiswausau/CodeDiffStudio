@@ -80,6 +80,15 @@ namespace CodeDiffStudio.Core
                     newIndex++;
                 }
 
+                if (lineDifference.DifferenceType == DifferenceType.Modified)
+                {
+                    lineDifference.CharacterDifferences =
+                        this.BuildCharacterDifferences(
+                            originalLines[lineDifference.OriginalLineNumber - 1],
+                            newLines[lineDifference.NewLineNumber - 1],
+                            cancellationToken);
+                }
+
                 results.LineDifferences.Add(lineDifference);
             }
 
@@ -121,6 +130,215 @@ namespace CodeDiffStudio.Core
                 cancellationToken);
 
             return this.Compare(originalLines, newLines, cancellationToken);
+        }
+
+        /// <summary>
+        /// Finds one changed range without allocating a matching table.
+        /// </summary>
+        /// <param name="originalText">The original line text.</param>
+        /// <param name="newText">The new line text.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>
+        /// One range excluding the matching prefix and suffix, or an empty collection for identical text.
+        /// </returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before comparison completed.
+        /// </exception>
+        private IReadOnlyList<CharacterDifference> BuildCharacterFallback(
+            string originalText,
+            string newText,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            int startIndex = 0;
+
+            while (startIndex < originalText.Length &&
+                startIndex < newText.Length &&
+                originalText[startIndex] == newText[startIndex])
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                startIndex++;
+            }
+
+            int originalEnd = originalText.Length;
+            int newEnd = newText.Length;
+
+            while (originalEnd > startIndex &&
+                newEnd > startIndex &&
+                originalText[originalEnd - 1] == newText[newEnd - 1])
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                originalEnd--;
+                newEnd--;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (originalEnd == startIndex && newEnd == startIndex)
+            {
+                return Array.Empty<CharacterDifference>();
+            }
+
+            return Array.AsReadOnly(new[]
+            {
+                new CharacterDifference(
+                    startIndex,
+                    originalEnd - startIndex,
+                    startIndex,
+                    newEnd - startIndex),
+            });
+        }
+
+        /// <summary>
+        /// Builds the table of remaining matching UTF-16 code units.
+        /// </summary>
+        /// <param name="originalText">The original line text.</param>
+        /// <param name="newText">The new line text.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>The table of matching code-unit counts.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before matching completed.
+        /// </exception>
+        private int[,] BuildMatchingCharacterTable(
+            string originalText,
+            string newText,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            int[,] matchingTable =
+                new int[originalText.Length + 1, newText.Length + 1];
+
+            for (int originalIndex = originalText.Length - 1;
+                originalIndex >= 0;
+                originalIndex--)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                for (int newIndex = newText.Length - 1;
+                    newIndex >= 0;
+                    newIndex--)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (originalText[originalIndex] == newText[newIndex])
+                    {
+                        matchingTable[originalIndex, newIndex] =
+                            1 + matchingTable[originalIndex + 1, newIndex + 1];
+                    }
+                    else
+                    {
+                        matchingTable[originalIndex, newIndex] = Math.Max(
+                            matchingTable[originalIndex + 1, newIndex],
+                            matchingTable[originalIndex, newIndex + 1]);
+                    }
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return matchingTable;
+        }
+
+        /// <summary>
+        /// Finds ordered changed UTF-16 ranges within two lines.
+        /// </summary>
+        /// <param name="originalText">The original line text.</param>
+        /// <param name="newText">The new line text.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>The consecutive changed ranges.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before comparison completed.
+        /// </exception>
+        private IReadOnlyList<CharacterDifference> BuildCharacterDifferences(
+            string originalText,
+            string newText,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            const long maximumMatchingCells = 1_000_000;
+
+            long matchingCells =
+                ((long)originalText.Length + 1) *
+                ((long)newText.Length + 1);
+
+            if (matchingCells > maximumMatchingCells)
+            {
+                return this.BuildCharacterFallback(
+                    originalText,
+                    newText,
+                    cancellationToken);
+            }
+
+            int[,] matchingTable = this.BuildMatchingCharacterTable(
+                originalText,
+                newText,
+                cancellationToken);
+
+            List<CharacterDifference> differences =
+                new List<CharacterDifference>();
+
+            int originalIndex = 0;
+            int newIndex = 0;
+
+            while (originalIndex < originalText.Length ||
+                newIndex < newText.Length)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (originalIndex < originalText.Length &&
+                    newIndex < newText.Length &&
+                    originalText[originalIndex] == newText[newIndex])
+                {
+                    originalIndex++;
+                    newIndex++;
+                    continue;
+                }
+
+                int originalStartIndex = originalIndex;
+                int newStartIndex = newIndex;
+
+                while (originalIndex < originalText.Length ||
+                    newIndex < newText.Length)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (originalIndex < originalText.Length &&
+                        newIndex < newText.Length &&
+                        originalText[originalIndex] == newText[newIndex])
+                    {
+                        break;
+                    }
+
+                    if (originalIndex >= originalText.Length)
+                    {
+                        newIndex++;
+                    }
+                    else if (newIndex >= newText.Length)
+                    {
+                        originalIndex++;
+                    }
+                    else if (matchingTable[originalIndex, newIndex + 1] >
+                        matchingTable[originalIndex + 1, newIndex])
+                    {
+                        newIndex++;
+                    }
+                    else
+                    {
+                        originalIndex++;
+                    }
+                }
+
+                differences.Add(new CharacterDifference(
+                    originalStartIndex,
+                    originalIndex - originalStartIndex,
+                    newStartIndex,
+                    newIndex - newStartIndex));
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return differences.AsReadOnly();
         }
 
         /// <summary>

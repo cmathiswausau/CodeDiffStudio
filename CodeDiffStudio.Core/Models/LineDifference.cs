@@ -29,5 +29,11 @@ namespace CodeDiffStudio.Core
         /// Gets or sets the content of the line in the first file.
         /// </summary>
         public string? OriginalText { get; set; }
+
+        /// <summary>
+        /// Gets the ordered character differences within this modified line.
+        /// </summary>
+        public IReadOnlyList<CharacterDifference> CharacterDifferences { get; internal set; }
+            = Array.Empty<CharacterDifference>();
     }
 }
