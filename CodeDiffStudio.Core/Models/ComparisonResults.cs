@@ -25,6 +25,12 @@ namespace CodeDiffStudio.Core
         }
 
         /// <summary>
+        /// Gets the ordered groups of consecutive changed lines produced by the comparison.
+        /// </summary>
+        public IReadOnlyList<DifferenceBlock> DifferenceBlocks { get; internal set; }
+            = Array.Empty<DifferenceBlock>();
+
+        /// <summary>
         /// Gets the number of differences found in the comparison.
         /// </summary>
         public int DifferenceCount
