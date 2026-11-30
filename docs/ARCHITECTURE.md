@@ -62,3 +62,34 @@ Builds and automated tests also run through the Windows CI workflow.
   two input line counts; large-file limits remain unresolved.
 - Navigation, synchronized scrolling, and display alignment remain
   part of the interface work in issue #22.
+
+## Story ownership and verification plan
+
+This mapping identifies responsibility and planned verification.
+It does not claim that every acceptance criterion is implemented or tested.
+
+| Story | Owning components | Verification approach |
+| --- | --- | --- |
+| #13 Open two files | MainWindow, ITextFileReader, FileSnapshot | Automated read and source-integrity tests; WPF checks for selection, replacement, and cancellation of the file picker. |
+| #14 Side-by-side display | MainWindow and editor panes | WPF checks for read-only content, resizing, and keyboard access. |
+| #15 Highlight differences | FileComparer, ComparisonResults, LineDifference, WPF highlighting | Automated comparison fixtures; WPF checks for added, removed, and modified text. Character highlighting remains unfinished. |
+| #16 Navigate differences | Comparison results and WPF navigation | Planned automated ordering and boundary tests; WPF next/previous and keyboard checks. |
+| #17 Line numbers and synchronized scrolling | Editor panes and WPF scrolling | WPF checks for line numbers, alignment, and scrolling with unequal file lengths. Synchronization remains unfinished. |
+| #18 Identical/different status | FileComparer, ComparisonResults, MainWindow | Automated equality and summary tests; WPF checks after loading and refresh. |
+| #19 Clear errors | TextFileReader and MainWindow error handling | Automated failure tests; WPF checks for readable messages, recovery, and preservation of the previous comparison. |
+
+## Test fixture conventions
+
+- Keep small comparison inputs directly in tests so expected differences
+  are visible beside the input.
+- Specify line endings explicitly with \r\n, \n, or \r when relevant.
+- Use focused cases for empty and identical text, insertions, deletions,
+  modifications, repeated lines, Unicode, and mixed line endings.
+- Assert expected difference types, source positions, and summary values
+  where the contract supports them.
+- File-access tests create uniquely named temporary files and remove
+  them in a finally block.
+- Source-integrity tests compare file bytes before and after reading.
+- Automated tests must not depend on Downloads or other personal files.
+- Record WPF acceptance results separately, including the tested commit,
+  scenario, outcome, and any deferred checks.
