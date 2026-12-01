@@ -41,6 +41,127 @@ namespace CodeDiffStudio.Tests
         }
 
         /// <summary>
+        /// Verifies line-ending metadata without changing decoded text.
+        /// </summary>
+        /// <param name="text">The text to write and read.</param>
+        /// <param name="expectedStyle">The expected line-ending style.</param>
+        /// <returns>A task representing the asynchronous test.</returns>
+        [TestMethod]
+        [DataRow("", CodeDiffStudio.Core.LineEndingStyle.None)]
+        [DataRow("Plain text", CodeDiffStudio.Core.LineEndingStyle.None)]
+        [DataRow("A\nB\n", CodeDiffStudio.Core.LineEndingStyle.LF)]
+        [DataRow("A\r\nB\r\n", CodeDiffStudio.Core.LineEndingStyle.CRLF)]
+        [DataRow("A\rB\r", CodeDiffStudio.Core.LineEndingStyle.CR)]
+        [DataRow("A\r\nB\n", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
+        [DataRow("A\rB\n", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
+        [DataRow("A\r\nB\r", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
+        public async Task ReadingCapturesLineEndingMetadata(
+            string text,
+            CodeDiffStudio.Core.LineEndingStyle expectedStyle)
+        {
+            string filePath = Path.Combine(
+                Path.GetTempPath(),
+                $"{Guid.NewGuid():N}.txt");
+
+            byte[] originalBytes =
+                new System.Text.UTF8Encoding(false).GetBytes(text);
+
+            try
+            {
+                await File.WriteAllBytesAsync(filePath, originalBytes);
+
+                CodeDiffStudio.Core.TextFileReader reader =
+                    new CodeDiffStudio.Core.TextFileReader();
+
+                CodeDiffStudio.Core.FileSnapshot snapshot =
+                    await reader.ReadAsync(filePath);
+
+                Assert.AreEqual(text, snapshot.Text);
+                Assert.AreEqual(expectedStyle, snapshot.Metadata.LineEndingStyle);
+                Assert.AreEqual("utf-8", snapshot.Metadata.EncodingName);
+                Assert.IsFalse(snapshot.Metadata.HasByteOrderMark);
+
+                byte[] remainingBytes = await File.ReadAllBytesAsync(filePath);
+
+                CollectionAssert.AreEqual(originalBytes, remainingBytes);
+            }
+            finally
+            {
+                File.Delete(filePath);
+            }
+        }
+
+        /// <summary>
+        /// Verifies that supported byte-order marks identify the decoding encoding and are excluded
+        /// from the loaded text.
+        /// </summary>
+        /// <param name="codePage">The encoding's numeric identifier.</param>
+        /// <param name="expectedName">The expected encoding name.</param>
+        /// <param name="text">The text to encode.</param>
+        /// <returns>A task representing the asynchronous test.</returns>
+        [TestMethod]
+        [DataRow(65001, "utf-8", "Café 日本語 😀\r\nLast")]
+        [DataRow(1200, "utf-16", "Café 日本語 😀\r\nLast")]
+        [DataRow(1201, "utf-16BE", "Café 日本語 😀\r\nLast")]
+        [DataRow(12000, "utf-32", "Café 日本語 😀\r\nLast")]
+        [DataRow(12001, "utf-32BE", "Café 日本語 😀\r\nLast")]
+        [DataRow(65001, "utf-8", "")]
+        public async Task ReadingCapturesByteOrderMarkMetadata(
+            int codePage,
+            string expectedName,
+            string text)
+        {
+            string filePath = Path.Combine(
+                Path.GetTempPath(),
+                $"{Guid.NewGuid():N}.txt");
+
+            System.Text.Encoding encoding =
+                System.Text.Encoding.GetEncoding(codePage);
+
+            byte[] preamble = encoding.GetPreamble();
+            byte[] content = encoding.GetBytes(text);
+            byte[] originalBytes = new byte[preamble.Length + content.Length];
+
+            Array.Copy(preamble, 0, originalBytes, 0, preamble.Length);
+            Array.Copy(
+                content,
+                0,
+                originalBytes,
+                preamble.Length,
+                content.Length);
+
+            try
+            {
+                await File.WriteAllBytesAsync(filePath, originalBytes);
+
+                CodeDiffStudio.Core.TextFileReader reader =
+                    new CodeDiffStudio.Core.TextFileReader();
+
+                CodeDiffStudio.Core.FileSnapshot snapshot =
+                    await reader.ReadAsync(filePath);
+
+                Assert.AreEqual(text, snapshot.Text);
+                Assert.AreEqual(expectedName, snapshot.Metadata.EncodingName);
+                Assert.IsTrue(snapshot.Metadata.HasByteOrderMark);
+
+                CodeDiffStudio.Core.LineEndingStyle expectedStyle =
+                    text.Length == 0
+                        ? CodeDiffStudio.Core.LineEndingStyle.None
+                        : CodeDiffStudio.Core.LineEndingStyle.CRLF;
+
+                Assert.AreEqual(expectedStyle, snapshot.Metadata.LineEndingStyle);
+
+                byte[] remainingBytes = await File.ReadAllBytesAsync(filePath);
+
+                CollectionAssert.AreEqual(originalBytes, remainingBytes);
+            }
+            finally
+            {
+                File.Delete(filePath);
+            }
+        }
+
+        /// <summary>
         /// Verifies that later disk changes do not alter an existing snapshot.
         /// </summary>
         /// <returns>A task representing the asynchronous test.</returns>

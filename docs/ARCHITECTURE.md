@@ -72,7 +72,10 @@ Builds and automated tests also run through the Windows CI workflow.
 ## Remaining work
 
 - Comparison results and line differences are currently mutable.
-- Encoding and line-ending metadata are not stored in FileSnapshot.
+- FileSnapshot includes immutable encoding, BOM, and line-ending metadata.
+  BOM detection supports UTF-8, UTF-16, and UTF-32. Files without a
+  recognized BOM use UTF-8. Strict decoding validation remains deferred
+  to issue #25.
 - Character differences, ordered difference blocks, and display-row
   mapping remain part of the engine work in issue #21.
 - Background comparison and a UI cancellation control are not implemented.
