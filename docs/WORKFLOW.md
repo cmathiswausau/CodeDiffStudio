@@ -27,6 +27,22 @@ Acceptance criteria met; relevant tests added and passing; StyleCop checks addre
 ## Pull requests
 Reference the issue, explain changes and test evidence, and avoid unrelated modifications.
 
+## Reviewed auto-merge into dev
+
+Create pull requests manually. Auto-merge is optional for each pull request and is used only for feature/fix/docs branches targeting dev. Promotions from dev to test and from test to main remain manual and require explicit authorization.
+
+Before enabling auto-merge, check the latest PR commit:
+
+1. Wait for Windows CI, including Build and test, to pass.
+2. Wait for the existing automatic Codex review to finish and inspect its findings. If the review is unavailable or its included allowance is exhausted, report that limitation and perform a review in the active chat; do not purchase credits or request paid retries.
+3. Fix actionable findings, push the fixes, and verify the updated CI and review evidence. Review feedback from an older commit is not proof that the latest commit was reviewed.
+4. Resolve review conversations only after verifying the fixes. Identify any remaining manual acceptance checks before proceeding.
+5. Enable auto-merge after verification. GitHub completes the merge when all configured requirements are satisfied.
+
+The dev branch requires a pull request, the GitHub Actions Build and test check, an up-to-date branch, and resolution of review conversations. These settings do not wait for an unfinished AI review or guarantee that review findings will arrive before CI completes. Waiting for review before enabling auto-merge is a process requirement.
+
+When the user reports that a PR is ready in the active chat, check CI and review feedback there. Auto-merge does not start or wake a chat assistant; no background assistant monitoring is configured.
+
 ## CI plan
 On pull requests targeting dev, test, and main: restore, build, run tests and static analysis. Also run after pushes to test and main to validate promotions. Superseded runs of the same workflow/ref are cancelled. Skip post-merge pushes to dev to reduce duplicate compute use. Add Windows packaging in later releases.
 
