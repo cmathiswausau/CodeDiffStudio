@@ -15,11 +15,14 @@ namespace CodeDiffStudio.Core
         /// <exception cref="OperationCanceledException">
         /// Cancellation was requested before the comparison completed.
         /// </exception>
+        /// <exception cref="ArgumentNullException">Either line array is null.</exception>
         public ComparisonResults Compare(
             string[] originalLines,
             string[] newLines,
             CancellationToken cancellationToken = default)
         {
+            ArgumentNullException.ThrowIfNull(originalLines);
+            ArgumentNullException.ThrowIfNull(newLines);
             cancellationToken.ThrowIfCancellationRequested();
 
             ComparisonResults results = new ComparisonResults();
@@ -114,11 +117,15 @@ namespace CodeDiffStudio.Core
         /// <exception cref="OperationCanceledException">
         /// Cancellation was requested before the comparison completed.
         /// </exception>
+        /// <exception cref="ArgumentNullException">Either text input is null.</exception>
         public ComparisonResults CompareText(
             string originalText,
             string newText,
             CancellationToken cancellationToken = default)
         {
+            ArgumentNullException.ThrowIfNull(originalText);
+            ArgumentNullException.ThrowIfNull(newText);
+
             cancellationToken.ThrowIfCancellationRequested();
 
             string[] originalLines = this.SplitLinesWithEndings(
