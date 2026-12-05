@@ -30,6 +30,14 @@ Dependency direction:
 Refresh reads both replacement snapshots before publishing them.
 A failed refresh preserves the previous comparison.
 
+MainWindow allows only one file operation at a time and disables
+Open and Refresh while that operation runs. Comparison currently runs
+synchronously on the UI thread. This prevents overlapping requests
+through the current UI, but does not establish stale-result protection
+for future background comparisons. When background comparison is added,
+a superseded request must be prevented from publishing its results,
+even if it completes after cancellation is requested.
+
 ## Comparison behavior
 
 FileComparer aligns lines using longest common subsequence matching.
