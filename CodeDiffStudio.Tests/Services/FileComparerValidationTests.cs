@@ -7,6 +7,65 @@ namespace CodeDiffStudio.Tests
     public sealed class FileComparerValidationTests
     {
         /// <summary>
+        /// Verifies that comparisons exceeding the line-table limit are rejected.
+        /// </summary>
+        /// <param name="originalCount">The number of original lines.</param>
+        /// <param name="newCount">The number of new lines.</param>
+        [TestMethod]
+        [DataRow(1000, 999)]
+        [DataRow(999, 1000)]
+        public void OversizedLineTableIsRejected(
+            int originalCount,
+            int newCount)
+        {
+            CodeDiffStudio.Core.FileComparer comparer =
+                new CodeDiffStudio.Core.FileComparer();
+
+            string[] originalLines = new string[originalCount];
+            string[] newLines = new string[newCount];
+
+            Array.Fill(originalLines, "Original");
+            Array.Fill(newLines, "Changed");
+
+            Assert.ThrowsExactly<CodeDiffStudio.Core.ComparisonLimitExceededException>(
+                () => comparer.Compare(originalLines, newLines));
+        }
+
+        /// <summary>
+        /// Verifies that line tables at the comparison limit are accepted.
+        /// </summary>
+        /// <param name="originalCount">The number of original lines.</param>
+        /// <param name="newCount">The number of new lines.</param>
+        [TestMethod]
+        [DataRow(999, 999)]
+        [DataRow(499, 1999)]
+        [DataRow(1999, 499)]
+        public void LineTableAtLimitIsAccepted(
+            int originalCount,
+            int newCount)
+        {
+            CodeDiffStudio.Core.FileComparer comparer =
+                new CodeDiffStudio.Core.FileComparer();
+
+            string[] originalLines = new string[originalCount];
+            string[] newLines = new string[newCount];
+
+            Array.Fill(originalLines, "Same");
+            Array.Fill(newLines, "Same");
+
+            CodeDiffStudio.Core.ComparisonResults results =
+                comparer.Compare(originalLines, newLines);
+
+            Assert.AreEqual(
+                Math.Max(originalCount, newCount),
+                results.LineDifferences.Count);
+
+            Assert.AreEqual(
+                Math.Abs(originalCount - newCount),
+                results.DifferenceCount);
+        }
+
+        /// <summary>
         /// Verifies that a null line array identifies the invalid parameter.
         /// </summary>
         /// <param name="useNullOriginal">Whether the original array is the null input.</param>

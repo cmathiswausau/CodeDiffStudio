@@ -402,6 +402,16 @@ namespace CodeDiffStudio.Core
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            const long maximumMatchingCells = 1_000_000;
+
+            long matchingCells =
+                ((long)originalLines.Length + 1) *
+                ((long)newLines.Length + 1);
+
+            if (matchingCells > maximumMatchingCells)
+            {
+                throw new ComparisonLimitExceededException();
+            }
 
             int[,] matchingLineTable =
                 new int[originalLines.Length + 1, newLines.Length + 1];

@@ -94,6 +94,26 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Displays the highlights and summary for a completed comparison.
+        /// </summary>
+        /// <param name="results">The completed comparison results.</param>
+        private void DisplayComparisonResults(
+            CodeDiffStudio.Core.ComparisonResults results)
+        {
+            this.UpdateDifferenceBackgrounds(results);
+
+            if (results.AreIdentical)
+            {
+                this.ComparisonStatus.Text = "Files are identical.";
+            }
+            else
+            {
+                this.ComparisonStatus.Text =
+                    $"Files differ. Differences: {results.DifferenceCount}.";
+            }
+        }
+
+        /// <summary>
         /// Handles the F5 refresh shortcut.
         /// </summary>
         /// <param name="sender">The window that raised the event.</param>
@@ -317,17 +337,7 @@ namespace CodeDiffStudio
                     this.leftSnapshot.Text,
                     this.rightSnapshot.Text);
 
-            this.UpdateDifferenceBackgrounds(results);
-
-            if (results.AreIdentical)
-            {
-                this.ComparisonStatus.Text = "Files are identical.";
-            }
-            else
-            {
-                this.ComparisonStatus.Text =
-                    $"Files differ. Differences: {results.DifferenceCount}.";
-            }
+            this.DisplayComparisonResults(results);
         }
 
         /// <summary>
