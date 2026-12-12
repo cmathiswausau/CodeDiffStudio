@@ -7,28 +7,23 @@ namespace CodeDiffStudio.Tests
     public sealed class FileComparerValidationTests
     {
         /// <summary>
-        /// Verifies that comparisons exceeding the line-table limit are rejected.
+        /// Verifies that identical text above the line-table limit retains its display rows.
         /// </summary>
-        /// <param name="originalCount">The number of original lines.</param>
-        /// <param name="newCount">The number of new lines.</param>
         [TestMethod]
-        [DataRow(1000, 999)]
-        [DataRow(999, 1000)]
-        public void OversizedLineTableIsRejected(
-            int originalCount,
-            int newCount)
+        public void IdenticalTextAboveLineTableLimitPreservesDisplayRows()
         {
             CodeDiffStudio.Core.FileComparer comparer =
                 new CodeDiffStudio.Core.FileComparer();
 
-            string[] originalLines = new string[originalCount];
-            string[] newLines = new string[newCount];
+            const int lineCount = 1000;
+            string text = string.Concat(Enumerable.Repeat("Same line\r\n", lineCount));
 
-            Array.Fill(originalLines, "Original");
-            Array.Fill(newLines, "Changed");
+            CodeDiffStudio.Core.ComparisonResults results = comparer.CompareText(text, text);
 
-            Assert.ThrowsExactly<CodeDiffStudio.Core.ComparisonLimitExceededException>(
-                () => comparer.Compare(originalLines, newLines));
+            Assert.IsTrue(results.AreIdentical);
+            Assert.AreEqual(lineCount, results.DisplayRows.Count);
+            Assert.AreEqual(lineCount, results.DisplayRows[lineCount - 1].OriginalLineNumber);
+            Assert.AreEqual(lineCount, results.DisplayRows[lineCount - 1].NewLineNumber);
         }
 
         /// <summary>
@@ -116,6 +111,31 @@ namespace CodeDiffStudio.Tests
             Assert.AreEqual(
                 useNullOriginal ? "originalText" : "newText",
                 exception.ParamName);
+        }
+
+        /// <summary>
+        /// Verifies that comparisons exceeding the line-table limit are rejected.
+        /// </summary>
+        /// <param name="originalCount">The number of original lines.</param>
+        /// <param name="newCount">The number of new lines.</param>
+        [TestMethod]
+        [DataRow(1000, 999)]
+        [DataRow(999, 1000)]
+        public void OversizedLineTableIsRejected(
+            int originalCount,
+            int newCount)
+        {
+            CodeDiffStudio.Core.FileComparer comparer =
+                new CodeDiffStudio.Core.FileComparer();
+
+            string[] originalLines = new string[originalCount];
+            string[] newLines = new string[newCount];
+
+            Array.Fill(originalLines, "Original");
+            Array.Fill(newLines, "Changed");
+
+            Assert.ThrowsExactly<CodeDiffStudio.Core.ComparisonLimitExceededException>(
+                () => comparer.Compare(originalLines, newLines));
         }
     }
 }
