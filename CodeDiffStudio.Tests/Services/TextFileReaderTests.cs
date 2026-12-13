@@ -41,6 +41,107 @@ namespace CodeDiffStudio.Tests
         }
 
         /// <summary>
+        /// Verifies that a file exactly at the 1 MiB cap can be read.
+        /// </summary>
+        /// <returns>A task representing the asynchronous test.</returns>
+        [TestMethod]
+        public async Task FileAtSizeLimitCanBeRead()
+        {
+            string filePath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.txt");
+            string text = string.Concat(Enumerable.Repeat(new string('a', 254) + "\r\n", 4096));
+
+            try
+            {
+                await File.WriteAllTextAsync(filePath, text);
+
+                CodeDiffStudio.Core.TextFileReader reader = new CodeDiffStudio.Core.TextFileReader();
+                CodeDiffStudio.Core.FileSnapshot snapshot = await reader.ReadAsync(filePath);
+
+                Assert.AreEqual(text, snapshot.Text);
+            }
+            finally
+            {
+                File.Delete(filePath);
+            }
+        }
+
+        /// <summary>
+        /// Verifies that a file one byte over the 1 MiB cap is rejected.
+        /// </summary>
+        /// <returns>A task representing the asynchronous test.</returns>
+        [TestMethod]
+        public async Task FileOverSizeLimitIsRejected()
+        {
+            string filePath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.txt");
+            string text = new string('a', (1024 * 1024) + 1);
+
+            try
+            {
+                await File.WriteAllTextAsync(filePath, text);
+
+                CodeDiffStudio.Core.TextFileReader reader = new CodeDiffStudio.Core.TextFileReader();
+                await Assert.ThrowsExactlyAsync<CodeDiffStudio.Core.TextFileSizeLimitExceededException>(
+                    () => reader.ReadAsync(filePath));
+            }
+            finally
+            {
+                File.Delete(filePath);
+            }
+        }
+
+        /// <summary>
+        /// Verifies that a line at the limit accepts a CRLF ending and a following line.
+        /// </summary>
+        /// <returns>A task representing the asynchronous test.</returns>
+        [TestMethod]
+        public async Task LineAtLengthLimitCanBeRead()
+        {
+            string filePath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.txt");
+            string text = new string('a', 65_536) + "\r\nNext line";
+
+            try
+            {
+                await File.WriteAllTextAsync(filePath, text);
+
+                CodeDiffStudio.Core.TextFileReader reader = new CodeDiffStudio.Core.TextFileReader();
+                CodeDiffStudio.Core.FileSnapshot snapshot = await reader.ReadAsync(filePath);
+
+                Assert.AreEqual(text, snapshot.Text);
+            }
+            finally
+            {
+                File.Delete(filePath);
+            }
+        }
+
+        /// <summary>
+        /// Verifies that mixed endings do not hide a later oversized line.
+        /// </summary>
+        /// <returns>A task representing the asynchronous test.</returns>
+        [TestMethod]
+        public async Task OversizedLineAfterMixedEndingsIsRejected()
+        {
+            string filePath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.txt");
+            string text = "First\r\nSecond\n" + new string('a', 65_535) + "😀";
+
+            try
+            {
+                await File.WriteAllTextAsync(filePath, text);
+
+                CodeDiffStudio.Core.TextFileReader reader = new CodeDiffStudio.Core.TextFileReader();
+                var exception =
+                    await Assert.ThrowsExactlyAsync<CodeDiffStudio.Core.TextFileLineLengthLimitExceededException>(
+                        () => reader.ReadAsync(filePath));
+
+                StringAssert.Contains(exception.Message, "Line 3");
+            }
+            finally
+            {
+                File.Delete(filePath);
+            }
+        }
+
+        /// <summary>
         /// Verifies line-ending metadata without changing decoded text.
         /// </summary>
         /// <param name="text">The text to write and read.</param>

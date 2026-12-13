@@ -132,119 +132,37 @@ namespace CodeDiffStudio.Core
                 originalText,
                 cancellationToken);
 
+            if (string.Equals(originalText, newText, StringComparison.Ordinal))
+            {
+                ComparisonResults results = new ComparisonResults();
+
+                for (int index = 0; index < originalLines.Length; index++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    results.LineDifferences.Add(new LineDifference
+                    {
+                        DifferenceType = DifferenceType.Unchanged,
+                        OriginalLineNumber = index + 1,
+                        NewLineNumber = index + 1,
+                        OriginalText = originalLines[index],
+                        NewText = originalLines[index],
+                    });
+                }
+
+                results.DisplayRows = this.BuildDisplayRows(
+                    results.LineDifferences,
+                    cancellationToken);
+
+                cancellationToken.ThrowIfCancellationRequested();
+                return results;
+            }
+
             string[] newLines = this.SplitLinesWithEndings(
                 newText,
                 cancellationToken);
 
             return this.Compare(originalLines, newLines, cancellationToken);
-        }
-
-        /// <summary>
-        /// Finds one changed range without allocating a matching table.
-        /// </summary>
-        /// <param name="originalText">The original line text.</param>
-        /// <param name="newText">The new line text.</param>
-        /// <param name="cancellationToken">The token used to request cancellation.</param>
-        /// <returns>
-        /// One range excluding the matching prefix and suffix, or an empty collection for identical text.
-        /// </returns>
-        /// <exception cref="OperationCanceledException">
-        /// Cancellation was requested before comparison completed.
-        /// </exception>
-        private IReadOnlyList<CharacterDifference> BuildCharacterFallback(
-            string originalText,
-            string newText,
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            int startIndex = 0;
-
-            while (startIndex < originalText.Length &&
-                startIndex < newText.Length &&
-                originalText[startIndex] == newText[startIndex])
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                startIndex++;
-            }
-
-            int originalEnd = originalText.Length;
-            int newEnd = newText.Length;
-
-            while (originalEnd > startIndex &&
-                newEnd > startIndex &&
-                originalText[originalEnd - 1] == newText[newEnd - 1])
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                originalEnd--;
-                newEnd--;
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-
-            if (originalEnd == startIndex && newEnd == startIndex)
-            {
-                return Array.Empty<CharacterDifference>();
-            }
-
-            return Array.AsReadOnly(new[]
-            {
-                new CharacterDifference(
-                    startIndex,
-                    originalEnd - startIndex,
-                    startIndex,
-                    newEnd - startIndex),
-            });
-        }
-
-        /// <summary>
-        /// Builds the table of remaining matching UTF-16 code units.
-        /// </summary>
-        /// <param name="originalText">The original line text.</param>
-        /// <param name="newText">The new line text.</param>
-        /// <param name="cancellationToken">The token used to request cancellation.</param>
-        /// <returns>The table of matching code-unit counts.</returns>
-        /// <exception cref="OperationCanceledException">
-        /// Cancellation was requested before matching completed.
-        /// </exception>
-        private int[,] BuildMatchingCharacterTable(
-            string originalText,
-            string newText,
-            CancellationToken cancellationToken)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            int[,] matchingTable =
-                new int[originalText.Length + 1, newText.Length + 1];
-
-            for (int originalIndex = originalText.Length - 1;
-                originalIndex >= 0;
-                originalIndex--)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                for (int newIndex = newText.Length - 1;
-                    newIndex >= 0;
-                    newIndex--)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    if (originalText[originalIndex] == newText[newIndex])
-                    {
-                        matchingTable[originalIndex, newIndex] =
-                            1 + matchingTable[originalIndex + 1, newIndex + 1];
-                    }
-                    else
-                    {
-                        matchingTable[originalIndex, newIndex] = Math.Max(
-                            matchingTable[originalIndex + 1, newIndex],
-                            matchingTable[originalIndex, newIndex + 1]);
-                    }
-                }
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            return matchingTable;
         }
 
         /// <summary>
@@ -349,90 +267,61 @@ namespace CodeDiffStudio.Core
         }
 
         /// <summary>
-        /// Maps ordered comparison lines to aligned display rows.
+        /// Finds one changed range without allocating a matching table.
         /// </summary>
-        /// <param name="lineDifferences">The ordered comparison lines.</param>
+        /// <param name="originalText">The original line text.</param>
+        /// <param name="newText">The new line text.</param>
         /// <param name="cancellationToken">The token used to request cancellation.</param>
-        /// <returns>The rows in display order.</returns>
+        /// <returns>
+        /// One range excluding the matching prefix and suffix, or an empty collection for identical text.
+        /// </returns>
         /// <exception cref="OperationCanceledException">
-        /// Cancellation was requested before mapping completed.
+        /// Cancellation was requested before comparison completed.
         /// </exception>
-        private IReadOnlyList<DisplayRow> BuildDisplayRows(
-            IReadOnlyList<LineDifference> lineDifferences,
-            CancellationToken cancellationToken)
-        {
-            List<DisplayRow> rows = new List<DisplayRow>();
-
-            foreach (LineDifference line in lineDifferences)
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-
-                int? originalLineNumber = null;
-                int? newLineNumber = null;
-
-                if (line.DifferenceType != DifferenceType.Added)
-                {
-                    originalLineNumber = line.OriginalLineNumber;
-                }
-
-                if (line.DifferenceType != DifferenceType.Removed)
-                {
-                    newLineNumber = line.NewLineNumber;
-                }
-
-                rows.Add(new DisplayRow(
-                    originalLineNumber,
-                    newLineNumber));
-            }
-
-            cancellationToken.ThrowIfCancellationRequested();
-            return rows.AsReadOnly();
-        }
-
-        /// <summary>
-        /// Builds the table of remaining matching line counts.
-        /// </summary>
-        /// <param name="originalLines">The lines from the original file.</param>
-        /// <param name="newLines">The lines from the new file.</param>
-        /// <param name="cancellationToken">The token used to request cancellation.</param>
-        /// <returns>The table of matching line counts.</returns>
-        private int[,] BuildMatchingLineTable(
-            string[] originalLines,
-            string[] newLines,
+        private IReadOnlyList<CharacterDifference> BuildCharacterFallback(
+            string originalText,
+            string newText,
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            int[,] matchingLineTable =
-                new int[originalLines.Length + 1, newLines.Length + 1];
+            int startIndex = 0;
 
-            for (int originalIndex = originalLines.Length - 1;
-                originalIndex >= 0;
-                originalIndex--)
+            while (startIndex < originalText.Length &&
+                startIndex < newText.Length &&
+                originalText[startIndex] == newText[startIndex])
             {
                 cancellationToken.ThrowIfCancellationRequested();
-
-                for (int newIndex = newLines.Length - 1;
-                    newIndex >= 0;
-                    newIndex--)
-                {
-                    cancellationToken.ThrowIfCancellationRequested();
-
-                    if (originalLines[originalIndex] == newLines[newIndex])
-                    {
-                        matchingLineTable[originalIndex, newIndex] =
-                            1 + matchingLineTable[originalIndex + 1, newIndex + 1];
-                    }
-                    else
-                    {
-                        matchingLineTable[originalIndex, newIndex] = Math.Max(
-                            matchingLineTable[originalIndex + 1, newIndex],
-                            matchingLineTable[originalIndex, newIndex + 1]);
-                    }
-                }
+                startIndex++;
             }
 
-            return matchingLineTable;
+            int originalEnd = originalText.Length;
+            int newEnd = newText.Length;
+
+            while (originalEnd > startIndex &&
+                newEnd > startIndex &&
+                originalText[originalEnd - 1] == newText[newEnd - 1])
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                originalEnd--;
+                newEnd--;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (originalEnd == startIndex && newEnd == startIndex)
+            {
+                return Array.Empty<CharacterDifference>();
+            }
+
+            return Array.AsReadOnly(new[]
+            {
+                new CharacterDifference(
+                    startIndex,
+                    originalEnd - startIndex,
+                    startIndex,
+                    newEnd - startIndex),
+            });
         }
 
         /// <summary>
@@ -511,6 +400,153 @@ namespace CodeDiffStudio.Core
             }
 
             return blocks.AsReadOnly();
+        }
+
+        /// <summary>
+        /// Maps ordered comparison lines to aligned display rows.
+        /// </summary>
+        /// <param name="lineDifferences">The ordered comparison lines.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>The rows in display order.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before mapping completed.
+        /// </exception>
+        private IReadOnlyList<DisplayRow> BuildDisplayRows(
+            IReadOnlyList<LineDifference> lineDifferences,
+            CancellationToken cancellationToken)
+        {
+            List<DisplayRow> rows = new List<DisplayRow>();
+
+            foreach (LineDifference line in lineDifferences)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                int? originalLineNumber = null;
+                int? newLineNumber = null;
+
+                if (line.DifferenceType != DifferenceType.Added)
+                {
+                    originalLineNumber = line.OriginalLineNumber;
+                }
+
+                if (line.DifferenceType != DifferenceType.Removed)
+                {
+                    newLineNumber = line.NewLineNumber;
+                }
+
+                rows.Add(new DisplayRow(
+                    originalLineNumber,
+                    newLineNumber));
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return rows.AsReadOnly();
+        }
+
+        /// <summary>
+        /// Builds the table of remaining matching UTF-16 code units.
+        /// </summary>
+        /// <param name="originalText">The original line text.</param>
+        /// <param name="newText">The new line text.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>The table of matching code-unit counts.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before matching completed.
+        /// </exception>
+        private int[,] BuildMatchingCharacterTable(
+            string originalText,
+            string newText,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            int[,] matchingTable =
+                new int[originalText.Length + 1, newText.Length + 1];
+
+            for (int originalIndex = originalText.Length - 1;
+                originalIndex >= 0;
+                originalIndex--)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                for (int newIndex = newText.Length - 1;
+                    newIndex >= 0;
+                    newIndex--)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (originalText[originalIndex] == newText[newIndex])
+                    {
+                        matchingTable[originalIndex, newIndex] =
+                            1 + matchingTable[originalIndex + 1, newIndex + 1];
+                    }
+                    else
+                    {
+                        matchingTable[originalIndex, newIndex] = Math.Max(
+                            matchingTable[originalIndex + 1, newIndex],
+                            matchingTable[originalIndex, newIndex + 1]);
+                    }
+                }
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+            return matchingTable;
+        }
+
+        /// <summary>
+        /// Builds the table of remaining matching line counts.
+        /// </summary>
+        /// <param name="originalLines">The lines from the original file.</param>
+        /// <param name="newLines">The lines from the new file.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>The table of matching line counts.</returns>
+        private int[,] BuildMatchingLineTable(
+            string[] originalLines,
+            string[] newLines,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            const long maximumMatchingCells = 1_000_000;
+
+            long matchingCells =
+                ((long)originalLines.Length + 1) *
+                ((long)newLines.Length + 1);
+
+            if (matchingCells > maximumMatchingCells)
+            {
+                throw new ComparisonLimitExceededException();
+            }
+
+            int[,] matchingLineTable =
+                new int[originalLines.Length + 1, newLines.Length + 1];
+
+            for (int originalIndex = originalLines.Length - 1;
+                originalIndex >= 0;
+                originalIndex--)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                for (int newIndex = newLines.Length - 1;
+                    newIndex >= 0;
+                    newIndex--)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    if (originalLines[originalIndex] == newLines[newIndex])
+                    {
+                        matchingLineTable[originalIndex, newIndex] =
+                            1 + matchingLineTable[originalIndex + 1, newIndex + 1];
+                    }
+                    else
+                    {
+                        matchingLineTable[originalIndex, newIndex] = Math.Max(
+                            matchingLineTable[originalIndex + 1, newIndex],
+                            matchingLineTable[originalIndex, newIndex + 1]);
+                    }
+                }
+            }
+
+            return matchingLineTable;
         }
 
         /// <summary>

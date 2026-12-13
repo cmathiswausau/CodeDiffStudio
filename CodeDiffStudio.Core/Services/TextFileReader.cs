@@ -26,6 +26,13 @@ namespace CodeDiffStudio.Core
                 4096,
                 System.IO.FileOptions.Asynchronous | System.IO.FileOptions.SequentialScan);
 
+            const long maximumFileBytes = 1024 * 1024;
+
+            if (stream.Length > maximumFileBytes)
+            {
+                throw new TextFileSizeLimitExceededException();
+            }
+
             byte[] header = new byte[4];
             int byteCount = 0;
 
@@ -55,7 +62,7 @@ namespace CodeDiffStudio.Core
             string text = await reader.ReadToEndAsync(cancellationToken);
 
             LineEndingStyle lineEndingStyle =
-                this.DetectLineEndingStyle(text, cancellationToken);
+                this.ValidateLinesAndDetectEndings(text, cancellationToken);
 
             FileMetadata metadata = new FileMetadata(
                 reader.CurrentEncoding.WebName,
@@ -98,7 +105,7 @@ namespace CodeDiffStudio.Core
         }
 
         /// <summary>
-        /// Identifies the line-ending styles present in text.
+        /// Validates decoded line lengths and identifies the line-ending styles present in text.
         /// </summary>
         /// <param name="text">The decoded file text.</param>
         /// <param name="cancellationToken">The token used to request cancellation.</param>
@@ -106,11 +113,17 @@ namespace CodeDiffStudio.Core
         /// <exception cref="OperationCanceledException">
         /// Cancellation was requested before scanning completed.
         /// </exception>
-        private LineEndingStyle DetectLineEndingStyle(
+        /// <exception cref="TextFileLineLengthLimitExceededException">
+        /// A decoded line exceeds the supported length.
+        /// </exception>
+        private LineEndingStyle ValidateLinesAndDetectEndings(
             string text,
             CancellationToken cancellationToken)
         {
+            const int maximumLineLength = 65_536;
             LineEndingStyle detectedStyle = LineEndingStyle.None;
+            int lineStart = 0;
+            int lineNumber = 1;
 
             for (int index = 0; index < text.Length; index++)
             {
@@ -136,8 +149,16 @@ namespace CodeDiffStudio.Core
                 }
                 else
                 {
+                    if (index - lineStart >= maximumLineLength)
+                    {
+                        throw new TextFileLineLengthLimitExceededException(lineNumber);
+                    }
+
                     continue;
                 }
+
+                lineStart = index + 1;
+                lineNumber++;
 
                 if (detectedStyle == LineEndingStyle.None)
                 {
@@ -145,7 +166,7 @@ namespace CodeDiffStudio.Core
                 }
                 else if (detectedStyle != currentStyle)
                 {
-                    return LineEndingStyle.Mixed;
+                    detectedStyle = LineEndingStyle.Mixed;
                 }
             }
 

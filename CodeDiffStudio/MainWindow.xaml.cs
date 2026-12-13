@@ -38,9 +38,19 @@ namespace CodeDiffStudio
         private bool isFileOperationRunning;
 
         /// <summary>
+        /// Contains the summary of the most recent successful comparison.
+        /// </summary>
+        private string? lastComparisonSummary;
+
+        /// <summary>
         /// Contains the successfully loaded left file.
         /// </summary>
         private CodeDiffStudio.Core.FileSnapshot? leftSnapshot;
+
+        /// <summary>
+        /// Allows the current file operation to be cancelled.
+        /// </summary>
+        private CancellationTokenSource? fileOperationCancellation;
 
         /// <summary>
         /// Contains the successfully loaded right file.
@@ -94,12 +104,113 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Handles the F5 refresh shortcut.
+        /// Reloads both selected files and displays the new comparison after it succeeds.
+        /// </summary>
+        /// <returns>A task that completes when the refresh finishes.</returns>
+        private async Task RefreshFilesAsync()
+        {
+            if (this.isFileOperationRunning ||
+                this.leftSnapshot is not CodeDiffStudio.Core.FileSnapshot leftFile ||
+                this.rightSnapshot is not CodeDiffStudio.Core.FileSnapshot rightFile)
+            {
+                return;
+            }
+
+            using CancellationTokenSource cancellation = new CancellationTokenSource();
+            CancellationToken token = cancellation.Token;
+            this.fileOperationCancellation = cancellation;
+            this.isFileOperationRunning = true;
+            this.UpdateFileControls();
+
+            string pathBeingRead = leftFile.FilePath;
+            try
+            {
+                CodeDiffStudio.Core.FileSnapshot newLeftSnapshot =
+                    await this.textFileReader.ReadAsync(leftFile.FilePath, token);
+
+                pathBeingRead = rightFile.FilePath;
+                CodeDiffStudio.Core.FileSnapshot newRightSnapshot =
+                    await this.textFileReader.ReadAsync(rightFile.FilePath, token);
+
+                CodeDiffStudio.Core.ComparisonResults results = await Task.Run(
+                    () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
+                    token);
+
+                token.ThrowIfCancellationRequested();
+
+                this.leftSnapshot = newLeftSnapshot;
+                this.rightSnapshot = newRightSnapshot;
+                this.LeftFileContents.Text = newLeftSnapshot.Text;
+                this.RightFileContents.Text = newRightSnapshot.Text;
+
+                this.DisplayComparisonResults(results);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                this.ComparisonStatus.Text =
+                    $"Refresh cancelled. Showing previous comparison. {this.lastComparisonSummary}";
+            }
+            catch (CodeDiffStudio.Core.ComparisonLimitExceededException ex)
+            {
+                this.ShowFileError(
+                    $"{leftFile.FilePath}\n{rightFile.FilePath}",
+                    "refresh the comparison",
+                    ex.Message);
+            }
+            catch (System.Exception ex) when (
+                ex is System.IO.IOException or System.UnauthorizedAccessException)
+            {
+                string recoveryInstruction = ex switch
+                {
+                    CodeDiffStudio.Core.TextFileSizeLimitExceededException or
+                    CodeDiffStudio.Core.TextFileLineLengthLimitExceededException => ex.Message,
+                    System.UnauthorizedAccessException => "Access was denied. Restore access and press F5, or choose a replacement file.",
+                    _ => "Press F5 to retry or choose a replacement file.",
+                };
+
+                this.ShowFileError(
+                    pathBeingRead,
+                    "reload the file",
+                    recoveryInstruction);
+            }
+            finally
+            {
+                this.fileOperationCancellation = null;
+                this.isFileOperationRunning = false;
+                this.UpdateFileControls();
+            }
+        }
+
+        /// <summary>
+        /// Displays the highlights and summary for a completed comparison.
+        /// </summary>
+        /// <param name="results">The completed comparison results.</param>
+        private void DisplayComparisonResults(
+            CodeDiffStudio.Core.ComparisonResults results)
+        {
+            this.UpdateDifferenceBackgrounds(results);
+
+            this.lastComparisonSummary = results.AreIdentical
+                ? "Files are identical."
+                : $"Files differ. Differences: {results.DifferenceCount}.";
+
+            this.ComparisonStatus.Text = this.lastComparisonSummary;
+        }
+
+        /// <summary>
+        /// Handles the F5 refresh and Escape cancellation shortcuts.
         /// </summary>
         /// <param name="sender">The window that raised the event.</param>
         /// <param name="e">The keyboard event data.</param>
         private async void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.Escape && this.fileOperationCancellation is not null)
+            {
+                e.Handled = true;
+                this.fileOperationCancellation.Cancel();
+                return;
+            }
+
             if (e.Key == Key.F5 && this.RefreshButton.IsEnabled)
             {
                 e.Handled = true;
@@ -108,7 +219,7 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Opens a file picker and loads the selected file into a comparison pane.
+        /// Opens a file picker and loads the selected file after any comparison succeeds.
         /// </summary>
         /// <param name="paneSelection">The pane that receives the file.</param>
         /// <param name="openButton">The button that opens the picker for the pane.</param>
@@ -139,29 +250,58 @@ namespace CodeDiffStudio
                 return;
             }
 
+            using CancellationTokenSource cancellation = new CancellationTokenSource();
+            CancellationToken token = cancellation.Token;
+            this.fileOperationCancellation = cancellation;
             this.isFileOperationRunning = true;
             this.UpdateFileControls();
 
             try
             {
                 CodeDiffStudio.Core.FileSnapshot snapshot =
-                    await this.textFileReader.ReadAsync(picker.FileName);
+                    await this.textFileReader.ReadAsync(picker.FileName, token);
 
+                CodeDiffStudio.Core.FileSnapshot? proposedLeft =
+                    paneSelection == PaneSelection.Left ? snapshot : this.leftSnapshot;
+                CodeDiffStudio.Core.FileSnapshot? proposedRight =
+                    paneSelection == PaneSelection.Right ? snapshot : this.rightSnapshot;
+
+                CodeDiffStudio.Core.ComparisonResults? results = null;
+                if (proposedLeft is not null && proposedRight is not null)
+                {
+                    results = await Task.Run(
+                        () => this.fileComparer.CompareText(proposedLeft.Text, proposedRight.Text, token),
+                        token);
+                }
+
+                token.ThrowIfCancellationRequested();
+
+                this.leftSnapshot = proposedLeft;
+                this.rightSnapshot = proposedRight;
                 fileContents.Text = snapshot.Text;
                 fileName.Text = System.IO.Path.GetFileName(snapshot.FilePath);
 
-                switch (paneSelection)
+                if (results is null)
                 {
-                    case PaneSelection.Left:
-                        this.leftSnapshot = snapshot;
-                        break;
-
-                    case PaneSelection.Right:
-                        this.rightSnapshot = snapshot;
-                        break;
+                    this.ComparisonStatus.Text = "Open two files to compare.";
                 }
-
-                this.UpdateComparisonStatus();
+                else
+                {
+                    this.DisplayComparisonResults(results);
+                }
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                this.ComparisonStatus.Text = this.lastComparisonSummary is null
+                    ? "Open cancelled."
+                    : $"Open cancelled. Showing previous comparison. {this.lastComparisonSummary}";
+            }
+            catch (CodeDiffStudio.Core.ComparisonLimitExceededException ex)
+            {
+                this.ShowFileError(
+                    picker.FileName,
+                    "compare the selected file with the other pane",
+                    ex.Message);
             }
             catch (System.Exception ex) when (
                 ex is System.IO.IOException or System.UnauthorizedAccessException)
@@ -169,10 +309,17 @@ namespace CodeDiffStudio
                 this.ShowFileError(
                     picker.FileName,
                     "open the file",
-                    ex is System.UnauthorizedAccessException ? "Access was denied. Choose another file." : "Try opening the file again or choose another file.");
+                    ex switch
+                    {
+                        CodeDiffStudio.Core.TextFileSizeLimitExceededException or
+                        CodeDiffStudio.Core.TextFileLineLengthLimitExceededException => ex.Message,
+                        System.UnauthorizedAccessException => "Access was denied. Choose another file.",
+                        _ => "Try opening the file again or choose another file.",
+                    });
             }
             finally
             {
+                this.fileOperationCancellation = null;
                 this.isFileOperationRunning = false;
                 this.UpdateFileControls();
             }
@@ -219,60 +366,6 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Reloads both selected files and updates the comparison after both reads succeed.
-        /// </summary>
-        /// <returns>A task that completes when the refresh finishes.</returns>
-        private async Task RefreshFilesAsync()
-        {
-            if (this.isFileOperationRunning ||
-                this.leftSnapshot is not CodeDiffStudio.Core.FileSnapshot leftFile ||
-                this.rightSnapshot is not CodeDiffStudio.Core.FileSnapshot rightFile)
-            {
-                return;
-            }
-
-            this.isFileOperationRunning = true;
-            this.UpdateFileControls();
-
-            string pathBeingRead = leftFile.FilePath;
-
-            try
-            {
-                CodeDiffStudio.Core.FileSnapshot newLeftSnapshot =
-                    await this.textFileReader.ReadAsync(leftFile.FilePath);
-
-                pathBeingRead = rightFile.FilePath;
-
-                CodeDiffStudio.Core.FileSnapshot newRightSnapshot =
-                    await this.textFileReader.ReadAsync(rightFile.FilePath);
-
-                this.leftSnapshot = newLeftSnapshot;
-                this.rightSnapshot = newRightSnapshot;
-                this.LeftFileContents.Text = newLeftSnapshot.Text;
-                this.RightFileContents.Text = newRightSnapshot.Text;
-
-                this.UpdateComparisonStatus();
-            }
-            catch (System.Exception ex) when (
-                ex is System.IO.IOException or System.UnauthorizedAccessException)
-            {
-                string recoveryInstruction = ex is System.UnauthorizedAccessException
-                    ? "Access was denied. Restore access and press F5, or choose a replacement file."
-                    : "Press F5 to retry or choose a replacement file.";
-
-                this.ShowFileError(
-                    pathBeingRead,
-                    "reload the file",
-                    recoveryInstruction);
-            }
-            finally
-            {
-                this.isFileOperationRunning = false;
-                this.UpdateFileControls();
-            }
-        }
-
-        /// <summary>
         /// Displays a file error while preserving the previous comparison.
         /// </summary>
         /// <param name="filePath">The full path of the file that failed.</param>
@@ -283,15 +376,9 @@ namespace CodeDiffStudio
             string operation,
             string recoveryInstruction)
         {
-            this.UpdateComparisonStatus();
-
-            string previousResult = string.Empty;
-
-            if (this.leftSnapshot is not null && this.rightSnapshot is not null)
-            {
-                previousResult =
-                    $"Showing previous comparison. {this.ComparisonStatus.Text}\n";
-            }
+            string previousResult = this.lastComparisonSummary is null
+                ? string.Empty
+                : $"Showing previous comparison. {this.lastComparisonSummary}\n";
 
             this.ComparisonStatus.Text =
                 $"{previousResult}Couldn't {operation}:\n{filePath}\n{recoveryInstruction}";
@@ -299,35 +386,6 @@ namespace CodeDiffStudio
             this.ComparisonStatus.CaretIndex = 0;
             this.ComparisonStatus.ScrollToHome();
             this.ComparisonStatus.Focus();
-        }
-
-        /// <summary>
-        /// Updates the comparison status after both files have loaded.
-        /// </summary>
-        private void UpdateComparisonStatus()
-        {
-            if (this.leftSnapshot == null || this.rightSnapshot == null)
-            {
-                this.ComparisonStatus.Text = "Open two files to compare.";
-                return;
-            }
-
-            CodeDiffStudio.Core.ComparisonResults results =
-                this.fileComparer.CompareText(
-                    this.leftSnapshot.Text,
-                    this.rightSnapshot.Text);
-
-            this.UpdateDifferenceBackgrounds(results);
-
-            if (results.AreIdentical)
-            {
-                this.ComparisonStatus.Text = "Files are identical.";
-            }
-            else
-            {
-                this.ComparisonStatus.Text =
-                    $"Files differ. Differences: {results.DifferenceCount}.";
-            }
         }
 
         /// <summary>

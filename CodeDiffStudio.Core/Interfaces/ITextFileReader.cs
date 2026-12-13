@@ -16,6 +16,12 @@ namespace CodeDiffStudio.Core
         /// <exception cref="System.IO.IOException">
         /// The file could not be read, including when the file or directory does not exist.
         /// </exception>
+        /// <exception cref="TextFileLineLengthLimitExceededException">
+        /// A decoded line exceeds 65,536 UTF-16 code units, excluding the line ending.
+        /// </exception>
+        /// <exception cref="TextFileSizeLimitExceededException">
+        /// The file exceeds the supported size of 1 MiB.
+        /// </exception>
         /// <exception cref="UnauthorizedAccessException">Access to the file is denied.</exception>
         /// <exception cref="OperationCanceledException">
         /// Cancellation was requested before the read completed.
