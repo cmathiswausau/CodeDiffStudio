@@ -13,6 +13,9 @@ namespace CodeDiffStudio.Core
         /// <returns>A task containing the successfully loaded file snapshot.</returns>
         /// <exception cref="ArgumentException">The file path is empty or contains only whitespace.</exception>
         /// <exception cref="ArgumentNullException">The file path is null.</exception>
+        /// <exception cref="System.Text.DecoderFallbackException">
+        /// The file contains malformed or incomplete text for its detected encoding.
+        /// </exception>
         /// <exception cref="System.IO.IOException">
         /// The file could not be read, including when the file or directory does not exist.
         /// </exception>

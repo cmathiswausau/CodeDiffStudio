@@ -115,6 +115,61 @@ namespace CodeDiffStudio.Tests
         }
 
         /// <summary>
+        /// Verifies that later disk changes do not alter an existing snapshot.
+        /// </summary>
+        /// <returns>A task representing the asynchronous test.</returns>
+        [TestMethod]
+        public async Task LoadedSnapshotRetainsTextAfterFileChanges()
+        {
+            string filePath = Path.Combine(
+                Path.GetTempPath(),
+                $"{Guid.NewGuid():N}.txt");
+
+            try
+            {
+                await File.WriteAllTextAsync(filePath, "Original text");
+
+                CodeDiffStudio.Core.ITextFileReader reader =
+                    new CodeDiffStudio.Core.TextFileReader();
+
+                CodeDiffStudio.Core.FileSnapshot originalSnapshot =
+                    await reader.ReadAsync(filePath);
+
+                await File.WriteAllTextAsync(filePath, "Updated text");
+
+                CodeDiffStudio.Core.FileSnapshot updatedSnapshot =
+                    await reader.ReadAsync(filePath);
+
+                Assert.AreEqual("Original text", originalSnapshot.Text);
+                Assert.AreEqual("Updated text", updatedSnapshot.Text);
+                Assert.AreEqual(filePath, originalSnapshot.FilePath);
+                Assert.AreEqual(filePath, updatedSnapshot.FilePath);
+            }
+            finally
+            {
+                File.Delete(filePath);
+            }
+        }
+
+        /// <summary>
+        /// Verifies that a missing file produces a file-not-found error.
+        /// </summary>
+        /// <returns>A task representing the asynchronous test.</returns>
+        [TestMethod]
+        public async Task MissingFileThrowsFileNotFoundException()
+        {
+            string filePath = Path.Combine(
+                Path.GetTempPath(),
+                $"{Guid.NewGuid():N}.txt");
+
+            CodeDiffStudio.Core.ITextFileReader reader =
+                new CodeDiffStudio.Core.TextFileReader();
+
+            await Assert.ThrowsExactlyAsync<FileNotFoundException>(
+                () => reader.ReadAsync(filePath));
+        }
+
+        /// <summary>
         /// Verifies that mixed endings do not hide a later oversized line.
         /// </summary>
         /// <returns>A task representing the asynchronous test.</returns>
@@ -134,57 +189,6 @@ namespace CodeDiffStudio.Tests
                         () => reader.ReadAsync(filePath));
 
                 StringAssert.Contains(exception.Message, "Line 3");
-            }
-            finally
-            {
-                File.Delete(filePath);
-            }
-        }
-
-        /// <summary>
-        /// Verifies line-ending metadata without changing decoded text.
-        /// </summary>
-        /// <param name="text">The text to write and read.</param>
-        /// <param name="expectedStyle">The expected line-ending style.</param>
-        /// <returns>A task representing the asynchronous test.</returns>
-        [TestMethod]
-        [DataRow("", CodeDiffStudio.Core.LineEndingStyle.None)]
-        [DataRow("Plain text", CodeDiffStudio.Core.LineEndingStyle.None)]
-        [DataRow("A\nB\n", CodeDiffStudio.Core.LineEndingStyle.LF)]
-        [DataRow("A\r\nB\r\n", CodeDiffStudio.Core.LineEndingStyle.CRLF)]
-        [DataRow("A\rB\r", CodeDiffStudio.Core.LineEndingStyle.CR)]
-        [DataRow("A\r\nB\n", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
-        [DataRow("A\rB\n", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
-        [DataRow("A\r\nB\r", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
-        public async Task ReadingCapturesLineEndingMetadata(
-            string text,
-            CodeDiffStudio.Core.LineEndingStyle expectedStyle)
-        {
-            string filePath = Path.Combine(
-                Path.GetTempPath(),
-                $"{Guid.NewGuid():N}.txt");
-
-            byte[] originalBytes =
-                new System.Text.UTF8Encoding(false).GetBytes(text);
-
-            try
-            {
-                await File.WriteAllBytesAsync(filePath, originalBytes);
-
-                CodeDiffStudio.Core.TextFileReader reader =
-                    new CodeDiffStudio.Core.TextFileReader();
-
-                CodeDiffStudio.Core.FileSnapshot snapshot =
-                    await reader.ReadAsync(filePath);
-
-                Assert.AreEqual(text, snapshot.Text);
-                Assert.AreEqual(expectedStyle, snapshot.Metadata.LineEndingStyle);
-                Assert.AreEqual("utf-8", snapshot.Metadata.EncodingName);
-                Assert.IsFalse(snapshot.Metadata.HasByteOrderMark);
-
-                byte[] remainingBytes = await File.ReadAllBytesAsync(filePath);
-
-                CollectionAssert.AreEqual(originalBytes, remainingBytes);
             }
             finally
             {
@@ -263,35 +267,49 @@ namespace CodeDiffStudio.Tests
         }
 
         /// <summary>
-        /// Verifies that later disk changes do not alter an existing snapshot.
+        /// Verifies line-ending metadata without changing decoded text.
         /// </summary>
+        /// <param name="text">The text to write and read.</param>
+        /// <param name="expectedStyle">The expected line-ending style.</param>
         /// <returns>A task representing the asynchronous test.</returns>
         [TestMethod]
-        public async Task LoadedSnapshotRetainsTextAfterFileChanges()
+        [DataRow("", CodeDiffStudio.Core.LineEndingStyle.None)]
+        [DataRow("Plain text", CodeDiffStudio.Core.LineEndingStyle.None)]
+        [DataRow("A\nB\n", CodeDiffStudio.Core.LineEndingStyle.LF)]
+        [DataRow("A\r\nB\r\n", CodeDiffStudio.Core.LineEndingStyle.CRLF)]
+        [DataRow("A\rB\r", CodeDiffStudio.Core.LineEndingStyle.CR)]
+        [DataRow("A\r\nB\n", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
+        [DataRow("A\rB\n", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
+        [DataRow("A\r\nB\r", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
+        public async Task ReadingCapturesLineEndingMetadata(
+            string text,
+            CodeDiffStudio.Core.LineEndingStyle expectedStyle)
         {
             string filePath = Path.Combine(
                 Path.GetTempPath(),
                 $"{Guid.NewGuid():N}.txt");
 
+            byte[] originalBytes =
+                new System.Text.UTF8Encoding(false).GetBytes(text);
+
             try
             {
-                await File.WriteAllTextAsync(filePath, "Original text");
+                await File.WriteAllBytesAsync(filePath, originalBytes);
 
-                CodeDiffStudio.Core.ITextFileReader reader =
+                CodeDiffStudio.Core.TextFileReader reader =
                     new CodeDiffStudio.Core.TextFileReader();
 
-                CodeDiffStudio.Core.FileSnapshot originalSnapshot =
+                CodeDiffStudio.Core.FileSnapshot snapshot =
                     await reader.ReadAsync(filePath);
 
-                await File.WriteAllTextAsync(filePath, "Updated text");
+                Assert.AreEqual(text, snapshot.Text);
+                Assert.AreEqual(expectedStyle, snapshot.Metadata.LineEndingStyle);
+                Assert.AreEqual("utf-8", snapshot.Metadata.EncodingName);
+                Assert.IsFalse(snapshot.Metadata.HasByteOrderMark);
 
-                CodeDiffStudio.Core.FileSnapshot updatedSnapshot =
-                    await reader.ReadAsync(filePath);
+                byte[] remainingBytes = await File.ReadAllBytesAsync(filePath);
 
-                Assert.AreEqual("Original text", originalSnapshot.Text);
-                Assert.AreEqual("Updated text", updatedSnapshot.Text);
-                Assert.AreEqual(filePath, originalSnapshot.FilePath);
-                Assert.AreEqual(filePath, updatedSnapshot.FilePath);
+                CollectionAssert.AreEqual(originalBytes, remainingBytes);
             }
             finally
             {
@@ -300,21 +318,31 @@ namespace CodeDiffStudio.Tests
         }
 
         /// <summary>
-        /// Verifies that a missing file produces a file-not-found error.
+        /// Verifies that malformed UTF-8 is rejected during file loading.
         /// </summary>
+        /// <param name="invalidByte">An invalid standalone UTF-8 continuation byte.</param>
         /// <returns>A task representing the asynchronous test.</returns>
         [TestMethod]
-        public async Task MissingFileThrowsFileNotFoundException()
+        [DataRow(0x80)]
+        [DataRow(0x81)]
+        public async Task ReadingMalformedUtf8ThrowsDecoderFallbackException(int invalidByte)
         {
-            string filePath = Path.Combine(
-                Path.GetTempPath(),
-                $"{Guid.NewGuid():N}.txt");
+            string filePath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.txt");
 
-            CodeDiffStudio.Core.ITextFileReader reader =
-                new CodeDiffStudio.Core.TextFileReader();
+            try
+            {
+                await File.WriteAllBytesAsync(filePath, new byte[] { 0x41, (byte)invalidByte });
 
-            await Assert.ThrowsExactlyAsync<FileNotFoundException>(
-                () => reader.ReadAsync(filePath));
+                CodeDiffStudio.Core.TextFileReader reader =
+                    new CodeDiffStudio.Core.TextFileReader();
+
+                await Assert.ThrowsExactlyAsync<System.Text.DecoderFallbackException>(
+                    () => reader.ReadAsync(filePath));
+            }
+            finally
+            {
+                File.Delete(filePath);
+            }
         }
 
         /// <summary>
@@ -350,6 +378,50 @@ namespace CodeDiffStudio.Tests
                 Assert.AreEqual(filePath, snapshot.FilePath);
                 Assert.AreEqual(expectedText, snapshot.Text);
                 CollectionAssert.AreEqual(originalBytes, remainingBytes);
+            }
+            finally
+            {
+                File.Delete(filePath);
+            }
+        }
+
+        /// <summary>
+        /// Verifies that a file ending in an incomplete character is rejected.
+        /// </summary>
+        /// <param name="hexBytes">The file bytes written as hexadecimal pairs.</param>
+        /// <returns>A task representing the asynchronous test.</returns>
+        [TestMethod]
+
+        // UTF-8 without a BOM
+        [DataRow("41E282")]
+
+        // UTF-8 with a BOM
+        [DataRow("EFBBBF41E282")]
+
+        // UTF-16 little-endian
+        [DataRow("FFFE410042")]
+
+        // UTF-16 big-endian
+        [DataRow("FEFF004100")]
+
+        // UTF-32 little-endian
+        [DataRow("FFFE000041000000420000")]
+
+        // UTF-32 big-endian
+        [DataRow("0000FEFF00000041000000")]
+        public async Task ReadingTruncatedTextThrowsDecoderFallbackException(string hexBytes)
+        {
+            string filePath = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.txt");
+
+            try
+            {
+                await File.WriteAllBytesAsync(filePath, Convert.FromHexString(hexBytes));
+
+                CodeDiffStudio.Core.TextFileReader reader =
+                    new CodeDiffStudio.Core.TextFileReader();
+
+                await Assert.ThrowsExactlyAsync<System.Text.DecoderFallbackException>(
+                    () => reader.ReadAsync(filePath));
             }
             finally
             {

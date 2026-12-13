@@ -50,15 +50,16 @@ namespace CodeDiffStudio.Core
                 byteCount += bytesRead;
             }
 
-            bool hasByteOrderMark = this.HasByteOrderMark(header, byteCount);
+            (System.Text.Encoding encoding, int preambleLength) =
+            this.GetStrictEncoding(header, byteCount);
 
-            stream.Position = 0;
+            bool hasByteOrderMark = preambleLength > 0;
+            stream.Position = preambleLength;
 
             using System.IO.StreamReader reader = new System.IO.StreamReader(
                 stream,
-                System.Text.Encoding.UTF8,
-                detectEncodingFromByteOrderMarks: true);
-
+                encoding,
+                detectEncodingFromByteOrderMarks: false);
             string text = await reader.ReadToEndAsync(cancellationToken);
 
             LineEndingStyle lineEndingStyle =
@@ -75,33 +76,50 @@ namespace CodeDiffStudio.Core
         }
 
         /// <summary>
-        /// Checks the beginning of a file for a recognized byte-order mark.
+        /// Selects a strict decoder and identifies how many BOM bytes to skip.
         /// </summary>
-        /// <param name="header">The bytes read from the file's beginning.</param>
-        /// <param name="byteCount">The number of available header bytes.</param>
-        /// <returns>True when a recognized byte-order mark is present.</returns>
-        private bool HasByteOrderMark(byte[] header, int byteCount)
+        /// <param name="header">The first bytes of the file.</param>
+        /// <param name="byteCount">The number of bytes available in the header.</param>
+        /// <returns>The decoder and the length of the detected BOM.</returns>
+        private (System.Text.Encoding Encoding, int PreambleLength) GetStrictEncoding(
+            byte[] header,
+            int byteCount)
         {
-            if (byteCount >= 4 &&
-                ((header[0] == 0x00 && header[1] == 0x00 &&
-                  header[2] == 0xFE && header[3] == 0xFF) ||
-                 (header[0] == 0xFF && header[1] == 0xFE &&
-                  header[2] == 0x00 && header[3] == 0x00)))
+            if (byteCount >= 4)
             {
-                return true;
+                if (header[0] == 0x00 && header[1] == 0x00 &&
+                    header[2] == 0xFE && header[3] == 0xFF)
+                {
+                    return (new System.Text.UTF32Encoding(true, false, true), 4);
+                }
+
+                if (header[0] == 0xFF && header[1] == 0xFE &&
+                    header[2] == 0x00 && header[3] == 0x00)
+                {
+                    return (new System.Text.UTF32Encoding(false, false, true), 4);
+                }
             }
 
             if (byteCount >= 3 &&
-                header[0] == 0xEF &&
-                header[1] == 0xBB &&
-                header[2] == 0xBF)
+                header[0] == 0xEF && header[1] == 0xBB && header[2] == 0xBF)
             {
-                return true;
+                return (new System.Text.UTF8Encoding(false, true), 3);
             }
 
-            return byteCount >= 2 &&
-                ((header[0] == 0xFF && header[1] == 0xFE) ||
-                 (header[0] == 0xFE && header[1] == 0xFF));
+            if (byteCount >= 2)
+            {
+                if (header[0] == 0xFE && header[1] == 0xFF)
+                {
+                    return (new System.Text.UnicodeEncoding(true, false, true), 2);
+                }
+
+                if (header[0] == 0xFF && header[1] == 0xFE)
+                {
+                    return (new System.Text.UnicodeEncoding(false, false, true), 2);
+                }
+            }
+
+            return (new System.Text.UTF8Encoding(false, true), 0);
         }
 
         /// <summary>
