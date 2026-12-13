@@ -30,6 +30,13 @@ Dependency direction:
 Refresh reads both replacement snapshots before publishing them.
 A failed refresh preserves the previous comparison.
 
+FileSnapshot includes immutable encoding, BOM, and line-ending metadata.
+The shared reader uses strict UTF-8 by default and selects strict UTF-8,
+UTF-16, or UTF-32 when a recognized BOM is present. It skips the BOM
+before decoding. Malformed or incomplete input raises
+DecoderFallbackException, which Open and Refresh report with the affected
+path while preserving the previous comparison.
+
 MainWindow allows only one file operation at a time and disables
 Open and Refresh while that operation runs. Comparison currently runs
 synchronously on the UI thread. This prevents overlapping requests
@@ -80,10 +87,6 @@ Builds and automated tests also run through the Windows CI workflow.
 ## Remaining work
 
 - Comparison results and line differences are currently mutable.
-- FileSnapshot includes immutable encoding, BOM, and line-ending metadata.
-  BOM detection supports UTF-8, UTF-16, and UTF-32. Files without a
-  recognized BOM use UTF-8. Strict decoding validation remains deferred
-  to issue #25.
 - Character differences, ordered difference blocks, and display-row
   mapping remain part of the engine work in issue #21.
 - Background comparison and a UI cancellation control are not implemented.
