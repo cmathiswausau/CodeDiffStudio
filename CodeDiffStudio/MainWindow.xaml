@@ -24,6 +24,8 @@
                 Height="*" />
             <RowDefinition
                 Height="Auto" />
+            <RowDefinition
+                Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition
@@ -110,9 +112,40 @@
             WordWrap="False"
             HorizontalScrollBarVisibility="Auto"
             VerticalScrollBarVisibility="Auto" />
+        <StackPanel
+            Grid.Row="3"
+            Grid.ColumnSpan="2"
+            Margin="0,8,0,0"
+            Orientation="Horizontal">
+            <Button
+                x:Name="PreviousDifferenceButton"
+                MinWidth="32"
+                Content="↑"
+                ToolTip="Previous difference"
+                AutomationProperties.Name="Previous difference"
+                Click="PreviousDifference_Click"
+                IsEnabled="False" />
+            <TextBox
+                x:Name="DifferencePosition"
+                Width="150"
+                Margin="8,0,0,0"
+                IsReadOnly="True"
+                IsTabStop="False"
+                Text="No difference selected"
+                AutomationProperties.Name="Current difference position" />
+            <Button
+                x:Name="NextDifferenceButton"
+                MinWidth="32"
+                Margin="8,0,0,0"
+                Content="↓"
+                ToolTip="Next difference"
+                AutomationProperties.Name="Next difference"
+                Click="NextDifference_Click"
+                IsEnabled="False" />
+        </StackPanel>
         <TextBox
             x:Name="ComparisonStatus"
-            Grid.Row="3"
+            Grid.Row="4"
             Grid.ColumnSpan="2"
             Margin="0,8,0,0"
             Padding="4"

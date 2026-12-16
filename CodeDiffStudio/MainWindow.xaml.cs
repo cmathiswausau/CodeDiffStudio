@@ -33,6 +33,17 @@ namespace CodeDiffStudio
         private readonly CodeDiffStudio.Core.ITextFileReader textFileReader;
 
         /// <summary>
+        /// Tracks the selected block. A value of -1 means no block is selected.
+        /// </summary>
+        private int currentDifferenceIndex = -1;
+
+        /// <summary>
+        /// Contains the ordered blocks from the most recent successful comparison.
+        /// </summary>
+        private IReadOnlyList<CodeDiffStudio.Core.DifferenceBlock> differenceBlocks =
+            Array.Empty<CodeDiffStudio.Core.DifferenceBlock>();
+
+        /// <summary>
         /// Allows the current file operation to be cancelled.
         /// </summary>
         private CancellationTokenSource? fileOperationCancellation;
@@ -110,11 +121,15 @@ namespace CodeDiffStudio
         private void DisplayComparisonResults(
             CodeDiffStudio.Core.ComparisonResults results)
         {
+            this.leftBackgroundRenderer.SelectedBlock = null;
+            this.rightBackgroundRenderer.SelectedBlock = null;
             this.UpdateDifferenceBackgrounds(results);
-
+            this.differenceBlocks = results.DifferenceBlocks;
+            this.currentDifferenceIndex = -1;
+            this.UpdateDifferenceNavigation();
             this.lastComparisonSummary = results.AreIdentical
                 ? "Files are identical."
-                : $"Files differ. Difference blocks: {results.DifferenceBlocks.Count}.";
+                : $"Files differ. Difference blocks: {this.differenceBlocks.Count}.";
 
             this.ComparisonStatus.Text = this.lastComparisonSummary;
         }
@@ -139,6 +154,15 @@ namespace CodeDiffStudio
         /// <param name="e">The keyboard event data.</param>
         private async void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.F7 &&
+                (Keyboard.Modifiers == ModifierKeys.None ||
+                Keyboard.Modifiers == ModifierKeys.Shift))
+            {
+                int direction = Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1;
+                this.MoveToDifference(direction);
+                e.Handled = true;
+                return;
+            }
             if (e.Key == Key.Escape && this.fileOperationCancellation is not null)
             {
                 e.Handled = true;
@@ -151,6 +175,59 @@ namespace CodeDiffStudio
                 e.Handled = true;
                 await this.RefreshFilesAsync();
             }
+        }
+
+        /// <summary>
+        /// Selects the next or previous difference block and scrolls both panes to it. Navigation
+        /// wraps at either end of the comparison.
+        /// </summary>
+        /// <param name="direction">Use 1 for next or -1 for previous.</param>
+        private void MoveToDifference(int direction)
+        {
+            int blockCount = this.differenceBlocks.Count;
+            if (this.isFileOperationRunning || blockCount == 0)
+            {
+                return;
+            }
+
+            if (this.currentDifferenceIndex < 0)
+            {
+                this.currentDifferenceIndex = direction < 0 ? blockCount - 1 : 0;
+            }
+            else
+            {
+                this.currentDifferenceIndex =
+                    (this.currentDifferenceIndex + direction + blockCount) % blockCount;
+            }
+
+            CodeDiffStudio.Core.DifferenceBlock block =
+                this.differenceBlocks[this.currentDifferenceIndex];
+
+            this.LeftFileContents.ScrollToLine(
+                Math.Min(block.OriginalStartIndex + 1, this.LeftFileContents.Document.LineCount));
+            this.RightFileContents.ScrollToLine(
+                Math.Min(block.NewStartIndex + 1, this.RightFileContents.Document.LineCount));
+
+            this.leftBackgroundRenderer.SelectedBlock =
+               (block.OriginalStartIndex + 1, block.OriginalLineCount);
+            this.rightBackgroundRenderer.SelectedBlock =
+                (block.NewStartIndex + 1, block.NewLineCount);
+
+            this.LeftFileContents.TextArea.TextView.InvalidateLayer(
+                ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
+            this.RightFileContents.TextArea.TextView.InvalidateLayer(
+                ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
+            this.UpdateDifferenceNavigation();
+        }
+
+        /// <summary>
+        /// Moves to the next difference block.
+        /// </summary>
+        /// <param name="sender">The Next Difference button.</param>
+        /// <param name="e">The click event data.</param>
+        private void NextDifference_Click(object sender, RoutedEventArgs e)
+        {
+            this.MoveToDifference(1);
         }
 
         /// <summary>
@@ -298,6 +375,16 @@ namespace CodeDiffStudio
                 this.RightFileName,
                 this.RightFileContents,
                 "Open right file");
+        }
+
+        /// <summary>
+        /// Moves to the previous difference block.
+        /// </summary>
+        /// <param name="sender">The Previous Difference button.</param>
+        /// <param name="e">The click event data.</param>
+        private void PreviousDifference_Click(object sender, RoutedEventArgs e)
+        {
+            this.MoveToDifference(-1);
         }
 
         /// <summary>
@@ -456,6 +543,21 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Shows the current block position and enables navigation when blocks are available.
+        /// </summary>
+        private void UpdateDifferenceNavigation()
+        {
+            int blockCount = this.differenceBlocks.Count;
+            this.DifferencePosition.Text = this.currentDifferenceIndex < 0
+                ? "No difference selected"
+                : $"Difference {this.currentDifferenceIndex + 1} of {blockCount}";
+
+            bool canNavigate = !this.isFileOperationRunning && blockCount > 0;
+            this.PreviousDifferenceButton.IsEnabled = canNavigate;
+            this.NextDifferenceButton.IsEnabled = canNavigate;
+        }
+
+        /// <summary>
         /// Updates file controls to reflect the current operation state.
         /// </summary>
         private void UpdateFileControls()
@@ -467,6 +569,7 @@ namespace CodeDiffStudio
                 !this.isFileOperationRunning &&
                 this.leftSnapshot is not null &&
                 this.rightSnapshot is not null;
+            this.UpdateDifferenceNavigation();
         }
 
         /// <summary>
