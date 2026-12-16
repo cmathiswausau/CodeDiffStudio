@@ -15,6 +15,7 @@ namespace CodeDiffStudio.Core
         /// <exception cref="OperationCanceledException">
         /// Cancellation was requested before the comparison completed.
         /// </exception>
+        /// <exception cref="ArgumentNullException">Either text input is null.</exception>
         ComparisonResults CompareText(
             string originalText,
             string newText,

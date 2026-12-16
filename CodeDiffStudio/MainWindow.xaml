@@ -24,6 +24,8 @@
                 Height="*" />
             <RowDefinition
                 Height="Auto" />
+            <RowDefinition
+                Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition
@@ -32,21 +34,31 @@
                 Width="*" />
         </Grid.ColumnDefinitions>
         <Button
+            x:Name="OpenLeftButton"
             Grid.Row="0"
             Content="Open Left"
             HorizontalAlignment="Left"
             Padding="10,4"
-            Height="26"
-            Margin="0,0,0,28"
-            Grid.RowSpan="2"
-            VerticalAlignment="Bottom"
-            Click="OpenLeft_Click"
-            x:Name="OpenLeftButton" />
-        <TextBlock
-            x:Name="LeftFileName"
+            Click="OpenLeft_Click" />
+        <StackPanel
             Grid.Row="1"
-            Text="No file selected"
-            Margin="0,8,0,4" />
+            Margin="0,8,0,4">
+            <TextBlock
+                x:Name="LeftFileName"
+                Text="Left · No file selected"
+                TextTrimming="CharacterEllipsis" />
+            <TextBox
+                x:Name="LeftFilePath"
+                Margin="0,2,0,0"
+                IsReadOnly="True"
+                TextWrapping="NoWrap"
+                SizeChanged="FilePathDisplay_Changed"
+                GotKeyboardFocus="FilePathDisplay_Changed"
+                LostKeyboardFocus="FilePathDisplay_Changed"
+                ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
+                AutomationProperties.Name="Left file full path"
+                AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+        </StackPanel>
         <avalonEdit:TextEditor
             x:Name="LeftFileContents"
             Grid.Row="2"
@@ -67,12 +79,26 @@
             Margin="8,0,0,0"
             Padding="10,4"
             Click="OpenRight_Click" />
-        <TextBlock
-            x:Name="RightFileName"
+        <StackPanel
             Grid.Row="1"
             Grid.Column="1"
-            Text="No file selected"
-            Margin="8,8,0,4" />
+            Margin="8,8,0,4">
+            <TextBlock
+                x:Name="RightFileName"
+                Text="Right · No file selected"
+                TextTrimming="CharacterEllipsis" />
+            <TextBox
+                x:Name="RightFilePath"
+                Margin="0,2,0,0"
+                IsReadOnly="True"
+                TextWrapping="NoWrap"
+                SizeChanged="FilePathDisplay_Changed"
+                GotKeyboardFocus="FilePathDisplay_Changed"
+                LostKeyboardFocus="FilePathDisplay_Changed"
+                ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
+                AutomationProperties.Name="Right file full path"
+                AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+        </StackPanel>
         <avalonEdit:TextEditor
             x:Name="RightFileContents"
             Grid.Row="2"
@@ -86,9 +112,40 @@
             WordWrap="False"
             HorizontalScrollBarVisibility="Auto"
             VerticalScrollBarVisibility="Auto" />
+        <StackPanel
+            Grid.Row="3"
+            Grid.ColumnSpan="2"
+            Margin="0,8,0,0"
+            Orientation="Horizontal">
+            <Button
+                x:Name="PreviousDifferenceButton"
+                MinWidth="32"
+                Content="↑"
+                ToolTip="Previous difference"
+                AutomationProperties.Name="Previous difference"
+                Click="PreviousDifference_Click"
+                IsEnabled="False" />
+            <TextBox
+                x:Name="DifferencePosition"
+                Width="150"
+                Margin="8,0,0,0"
+                IsReadOnly="True"
+                IsTabStop="False"
+                Text="No difference selected"
+                AutomationProperties.Name="Current difference position" />
+            <Button
+                x:Name="NextDifferenceButton"
+                MinWidth="32"
+                Margin="8,0,0,0"
+                Content="↓"
+                ToolTip="Next difference"
+                AutomationProperties.Name="Next difference"
+                Click="NextDifference_Click"
+                IsEnabled="False" />
+        </StackPanel>
         <TextBox
             x:Name="ComparisonStatus"
-            Grid.Row="3"
+            Grid.Row="4"
             Grid.ColumnSpan="2"
             Margin="0,8,0,0"
             Padding="4"
