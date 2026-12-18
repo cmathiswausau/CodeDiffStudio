@@ -31,37 +31,73 @@
             <ColumnDefinition
                 Width="*" />
             <ColumnDefinition
+                Width="Auto" />
+            <ColumnDefinition
                 Width="*" />
         </Grid.ColumnDefinitions>
-        <Button
-            x:Name="OpenLeftButton"
+        <Menu
             Grid.Row="0"
-            Content="Open Left"
-            HorizontalAlignment="Left"
-            Padding="10,4"
-            Click="OpenLeft_Click" />
+            Grid.ColumnSpan="3">
+            <MenuItem Header="_File">
+                <MenuItem
+                    x:Name="OpenLeftMenuItem"
+                    Header="Open _Left"
+                    Click="OpenLeft_Click" />
+                <MenuItem
+                    x:Name="OpenRightMenuItem"
+                    Header="Open _Right"
+                    Click="OpenRight_Click" />
+                <Separator />
+                <MenuItem
+                    x:Name="RefreshMenuItem"
+                    Header="_Refresh"
+                    InputGestureText="F5"
+                    Click="Refresh_Click" />
+            </MenuItem>
+            <MenuItem Header="_Tools">
+                <MenuItem
+                    x:Name="SwapMenuItem"
+                    Header="Swap Left/Right"
+                    IsEnabled="False" />
+            </MenuItem>
+        </Menu>
         <StackPanel
             Grid.Row="1"
-            Margin="0,8,0,4">
+            Margin="0,4,0,4">
             <TextBlock
                 x:Name="LeftFileName"
+                Height="22"
                 Text="Left · No file selected"
                 TextTrimming="CharacterEllipsis" />
-            <TextBox
-                x:Name="LeftFilePath"
-                Margin="0,2,0,0"
-                IsReadOnly="True"
-                TextWrapping="NoWrap"
-                SizeChanged="FilePathDisplay_Changed"
-                GotKeyboardFocus="FilePathDisplay_Changed"
-                LostKeyboardFocus="FilePathDisplay_Changed"
-                ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
-                AutomationProperties.Name="Left file full path"
-                AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+            <DockPanel
+                Height="22"
+                Margin="0,2,0,0">
+                <Button
+                    x:Name="OpenLeftButton"
+                    DockPanel.Dock="Right"
+                    Margin="4,0,0,0"
+                    MinWidth="32"
+                    Content="..."
+                    ToolTip="Browse for left file"
+                    AutomationProperties.Name="Browse for left file"
+                    Click="OpenLeft_Click" />
+                <TextBox
+                    x:Name="LeftFilePath"
+                    IsReadOnly="True"
+                    TextWrapping="NoWrap"
+                    SizeChanged="FilePathDisplay_Changed"
+                    GotKeyboardFocus="FilePathDisplay_Changed"
+                    LostKeyboardFocus="FilePathDisplay_Changed"
+                    ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
+                    AutomationProperties.Name="Left file full path"
+                    AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+            </DockPanel>
         </StackPanel>
         <avalonEdit:TextEditor
             x:Name="LeftFileContents"
             Grid.Row="2"
+            BorderBrush="#B0B0B0"
+            BorderThickness="1"
             AutomationProperties.Name="Left file contents"
             IsReadOnly="True"
             ShowLineNumbers="True"
@@ -70,39 +106,45 @@
             WordWrap="False"
             HorizontalScrollBarVisibility="Auto"
             VerticalScrollBarVisibility="Auto" />
-        <Button
-            x:Name="OpenRightButton"
-            Grid.Row="0"
-            Grid.Column="1"
-            Content="Open Right"
-            HorizontalAlignment="Left"
-            Margin="8,0,0,0"
-            Padding="10,4"
-            Click="OpenRight_Click" />
         <StackPanel
             Grid.Row="1"
-            Grid.Column="1"
-            Margin="8,8,0,4">
+            Grid.Column="2"
+            Margin="8,4,0,4">
             <TextBlock
                 x:Name="RightFileName"
+                Height="22"
                 Text="Right · No file selected"
                 TextTrimming="CharacterEllipsis" />
-            <TextBox
-                x:Name="RightFilePath"
-                Margin="0,2,0,0"
-                IsReadOnly="True"
-                TextWrapping="NoWrap"
-                SizeChanged="FilePathDisplay_Changed"
-                GotKeyboardFocus="FilePathDisplay_Changed"
-                LostKeyboardFocus="FilePathDisplay_Changed"
-                ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
-                AutomationProperties.Name="Right file full path"
-                AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+            <DockPanel
+                Height="22"
+                Margin="0,2,0,0">
+                <Button
+                    x:Name="OpenRightButton"
+                    DockPanel.Dock="Right"
+                    Margin="4,0,0,0"
+                    MinWidth="32"
+                    Content="..."
+                    ToolTip="Browse for right file"
+                    AutomationProperties.Name="Browse for right file"
+                    Click="OpenRight_Click" />
+                <TextBox
+                    x:Name="RightFilePath"
+                    IsReadOnly="True"
+                    TextWrapping="NoWrap"
+                    SizeChanged="FilePathDisplay_Changed"
+                    GotKeyboardFocus="FilePathDisplay_Changed"
+                    LostKeyboardFocus="FilePathDisplay_Changed"
+                    ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
+                    AutomationProperties.Name="Right file full path"
+                    AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+            </DockPanel>
         </StackPanel>
         <avalonEdit:TextEditor
             x:Name="RightFileContents"
             Grid.Row="2"
-            Grid.Column="1"
+            BorderBrush="#B0B0B0"
+            BorderThickness="1"
+            Grid.Column="2"
             Margin="8,0,0,0"
             AutomationProperties.Name="Right file contents"
             IsReadOnly="True"
@@ -114,7 +156,7 @@
             VerticalScrollBarVisibility="Auto" />
         <StackPanel
             Grid.Row="3"
-            Grid.ColumnSpan="2"
+            Grid.ColumnSpan="3"
             Margin="0,8,0,0"
             Orientation="Horizontal">
             <Button
@@ -146,7 +188,7 @@
         <TextBox
             x:Name="ComparisonStatus"
             Grid.Row="4"
-            Grid.ColumnSpan="2"
+            Grid.ColumnSpan="3"
             Margin="0,8,0,0"
             Padding="4"
             MaxHeight="96"
@@ -158,13 +200,31 @@
             AutomationProperties.Name="Comparison status and file errors"
             AutomationProperties.HelpText="Use arrow keys to read the message, or Ctrl+A and Ctrl+C to copy it."
             Text="Open two files to compare." />
-        <Button
-            x:Name="RefreshButton"
+        <StackPanel
+            Grid.Row="1"
             Grid.Column="1"
-            Content="Refresh"
-            HorizontalAlignment="Right"
-            Padding="10,4"
-            Grid.Row="0"
-            Click="Refresh_Click" />
+            VerticalAlignment="Bottom"
+            Margin="4,4,0,4">
+            <Button
+                x:Name="SwapButton"
+                MinWidth="32"
+                Height="22"
+                Content="⇄"
+                FontSize="16"
+                ToolTip="Swap left and right"
+                AutomationProperties.Name="Swap left and right"
+                IsEnabled="False" />
+            <Button
+                x:Name="RefreshButton"
+                MinWidth="32"
+                Height="22"
+                Margin="0,2,0,0"
+                Content="&#xE895;"
+                FontFamily="Segoe MDL2 Assets"
+                FontSize="16"
+                ToolTip="Refresh (F5)"
+                AutomationProperties.Name="Refresh"
+                Click="Refresh_Click" />
+        </StackPanel>
     </Grid>
 </Window>
