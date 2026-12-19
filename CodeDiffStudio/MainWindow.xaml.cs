@@ -80,16 +80,6 @@ namespace CodeDiffStudio
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MainWindow" /> class with the specified
-        /// text file reader.
-        /// </summary>
-        /// <param name="textFileReader">The reader used to load text files.</param>
-        public MainWindow(CodeDiffStudio.Core.ITextFileReader textFileReader)
-            : this(textFileReader, new CodeDiffStudio.Core.FileComparer())
-        {
-        }
-
-        /// <summary>
-        /// Initializes a new instance of the <see cref="MainWindow" /> class with the specified
         /// file reader and comparer.
         /// </summary>
         /// <param name="textFileReader">The reader used to load text files.</param>
@@ -637,20 +627,20 @@ namespace CodeDiffStudio
                 {
                     case CodeDiffStudio.Core.DifferenceType.Added:
                         this.rightBackgroundRenderer.LineBackgrounds[line.NewLineNumber] =
-                            System.Windows.Media.Brushes.LightGreen;
+                            DifferenceBrushes.Added;
                         break;
 
                     case CodeDiffStudio.Core.DifferenceType.Removed:
                         this.leftBackgroundRenderer.LineBackgrounds[line.OriginalLineNumber] =
-                            System.Windows.Media.Brushes.LightPink;
+                            DifferenceBrushes.Removed;
                         break;
 
                     case CodeDiffStudio.Core.DifferenceType.Modified:
                         this.leftBackgroundRenderer.LineBackgrounds[line.OriginalLineNumber] =
-                            System.Windows.Media.Brushes.Gold;
+                            DifferenceBrushes.Modified;
 
                         this.rightBackgroundRenderer.LineBackgrounds[line.NewLineNumber] =
-                            System.Windows.Media.Brushes.Gold;
+                            DifferenceBrushes.Modified;
                         break;
                 }
             }
