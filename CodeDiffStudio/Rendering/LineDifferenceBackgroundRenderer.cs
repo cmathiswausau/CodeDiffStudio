@@ -6,7 +6,7 @@ namespace CodeDiffStudio.Rendering
     /// <summary>
     /// Draws backgrounds for lines containing differences.
     /// </summary>
-    public class LineDifferenceBackgroundRenderer : IBackgroundRenderer
+    internal class LineDifferenceBackgroundRenderer : IBackgroundRenderer
     {
         /// <summary>
         /// Gets the layer on which line backgrounds are drawn.
@@ -54,7 +54,7 @@ namespace CodeDiffStudio.Rendering
                     lineNumber >= block.FirstLine &&
                     lineNumber - block.FirstLine < block.LineCount)
                 {
-                    brush = Brushes.LightBlue;
+                    brush = DifferenceBrushes.Selected;
                 }
 
                 double top = visualLine.VisualTop - textView.ScrollOffset.Y;

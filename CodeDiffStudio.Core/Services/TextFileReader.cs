@@ -26,9 +26,7 @@ namespace CodeDiffStudio.Core
                 4096,
                 System.IO.FileOptions.Asynchronous | System.IO.FileOptions.SequentialScan);
 
-            const long maximumFileBytes = 1024 * 1024;
-
-            if (stream.Length > maximumFileBytes)
+            if (stream.Length > ComparisonLimits.MaximumFileBytes)
             {
                 throw new TextFileSizeLimitExceededException();
             }
@@ -138,7 +136,6 @@ namespace CodeDiffStudio.Core
             string text,
             CancellationToken cancellationToken)
         {
-            const int maximumLineLength = 65_536;
             LineEndingStyle detectedStyle = LineEndingStyle.None;
             int lineStart = 0;
             int lineNumber = 1;
@@ -167,7 +164,7 @@ namespace CodeDiffStudio.Core
                 }
                 else
                 {
-                    if (index - lineStart >= maximumLineLength)
+                    if (index - lineStart >= ComparisonLimits.MaximumLineLength)
                     {
                         throw new TextFileLineLengthLimitExceededException(lineNumber);
                     }

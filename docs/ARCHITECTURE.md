@@ -1,13 +1,14 @@
 # Application Architecture
 
-This note records the current implementation for issue #20.
-It does not mark the full v0.1 scope complete.
+This note records the current implementation. It was last brought up to
+date for issue #82, after the menus and Swap work in issue #45. It does
+not mark the full v0.1 scope complete.
 
 ## Project boundaries
 
 - CodeDiffStudio: WPF application. Owns file selection, application
   state, error messages, and presentation of comparison results.
-- CodeDiffStudio.Core: comparison contracts, models, and services.
+- CodeDiffStudio.Core: comparison contracts, models, limits, and services.
   Has no dependency on WPF.
 - CodeDiffStudio.Tests: automated tests for Core behavior.
 
@@ -17,83 +18,128 @@ Dependency direction:
 - Tests -> Core
 - Core does not reference WPF or Tests.
 
+Shared build settings (nullable, implicit usings, StyleCop) live in
+`Directory.Build.props`. Package versions live in
+`Directory.Packages.props` (central package management).
+
 ## Contracts and data flow
 
 1. MainWindow receives an ITextFileReader and an IFileComparer.
-   Default constructors supply their concrete implementations.
+   The default constructor supplies TextFileReader and FileComparer.
 2. ITextFileReader.ReadAsync loads a file without modifying it and
-   returns an immutable FileSnapshot containing its path and text.
-3. IFileComparer.CompareText compares the loaded text and returns
-   ComparisonResults containing LineDifference entries.
-4. MainWindow displays the results in read-only editor panes.
+   returns an immutable FileSnapshot containing its path, text, and
+   FileMetadata (encoding, BOM, and line-ending style).
+3. IFileComparer.CompareText compares the loaded text on a worker thread
+   and returns an immutable ComparisonResults containing:
+   - LineDifferences: one entry per aligned line, with character
+     differences for modified lines.
+   - DifferenceBlocks: ordered groups of consecutive changed lines.
+   - DisplayRows: aligned rows mapping display order to source lines.
+4. MainWindow shows the text in read-only editor panes, highlights
+   added, removed, and modified lines, and lets the user move between
+   difference blocks.
 
-Refresh reads both replacement snapshots before publishing them.
-A failed refresh preserves the previous comparison.
-
-FileSnapshot includes immutable encoding, BOM, and line-ending metadata.
-The shared reader uses strict UTF-8 by default and selects strict UTF-8,
+The reader uses strict UTF-8 by default and selects strict UTF-8,
 UTF-16, or UTF-32 when a recognized BOM is present. It skips the BOM
 before decoding. Malformed or incomplete input raises
-DecoderFallbackException, which Open and Refresh report with the affected
-path while preserving the previous comparison.
+DecoderFallbackException.
 
-MainWindow allows only one file operation at a time and disables
-Open and Refresh while that operation runs. Comparison currently runs
-synchronously on the UI thread. This prevents overlapping requests
-through the current UI, but does not establish stale-result protection
-for future background comparisons. When background comparison is added,
-a superseded request must be prevented from publishing its results,
-even if it completes after cancellation is requested.
+## File operations in the WPF app
+
+Open, Refresh, and Swap are file operations. Only one runs at a time:
+while one runs, Open, Refresh, Swap, and difference navigation are
+disabled. Each operation:
+
+1. Creates a cancellation source. Escape requests cancellation.
+2. Reads any files it needs (Open and Refresh only), then compares on a
+   worker thread with Task.Run.
+3. Checks cancellation again, and only then replaces the snapshots,
+   pane contents, headers, paths, highlights, and status.
+
+A cancelled or failed operation leaves the previous comparison on screen
+and reports the result in the status box.
+
+- Open replaces one pane's file. With only one file loaded, nothing is
+  compared.
+- Refresh reloads both files from disk and compares them again.
+- Swap exchanges the loaded snapshots without reading the disk. With both
+  files loaded it compares in the new direction and keeps the selected
+  difference block. With one file loaded it moves that file to the other
+  pane and resets the original pane.
+
+## Limits
+
+ComparisonLimits defines every size limit once:
+
+- MaximumFileBytes: 1 MiB per file, checked before decoding.
+- MaximumLineLength: 65,536 UTF-16 code units per decoded line,
+  excluding its line ending.
+- MaximumMatchingCells: 1,000,000 cells for a matching table. The line
+  table is rejected above this size. Character comparison above this size
+  falls back to one changed range found from the matching prefix and
+  suffix.
+
+Ordinally identical text skips the line-matching table. See
+COMPARISON_LIMITS_VERIFICATION.md for measurements.
 
 ## Comparison behavior
 
-FileComparer aligns lines using longest common subsequence matching.
-Text comparison preserves CRLF, LF, CR, and final-newline differences.
+FileComparer aligns lines using longest common subsequence matching,
+then finds changed UTF-16 ranges within modified lines. Line and
+character matching use separate tables; they are expected to diverge as
+comparison features grow. Text comparison preserves CRLF, LF, CR, and
+final-newline differences.
 
 Comparison methods accept an optional CancellationToken and check it
 during processing. Cancellation throws OperationCanceledException.
 
 ## Failure contracts
 
-Core uses typed .NET exceptions rather than custom failure classes.
+Core uses typed .NET exceptions:
 
 - ArgumentNullException: the file path is null.
 - ArgumentException: the file path is empty or whitespace.
 - IOException and its subclasses: file-reading failures, including
-  missing files or directories.
+  missing files or directories, TextFileSizeLimitExceededException, and
+  TextFileLineLengthLimitExceededException.
 - UnauthorizedAccessException: access to the file is denied.
+- DecoderFallbackException: the text is invalid for its encoding.
+- ComparisonLimitExceededException: the inputs are too large to compare.
 - OperationCanceledException: a read or comparison is cancelled.
 
 ITextFileReader documents the file-reading exception contract.
 IFileComparer documents comparison cancellation.
 
-The WPF layer currently catches IOException and UnauthorizedAccessException
-and displays a recovery message. UI cancellation handling remains unfinished;
-Core cancellation support does not imply that a UI Cancel control exists.
-
-Programming errors and unexpected exceptions are not converted into
-ordinary file-access messages.
+The WPF layer catches each of these expected failures, names the
+affected file, gives a recovery instruction, and keeps the previous
+comparison. Programming errors and unexpected exceptions are not
+converted into ordinary file-access messages.
 
 ## Test ownership
 
-- TextFileReaderTests: file loading and snapshot behavior.
+- TextFileReaderTests: file loading, encodings, limits, and snapshots.
 - FileComparerTests: line comparison and line-ending behavior.
+- FileComparerValidationTests: invalid comparison inputs and limits.
 - FileComparerCancellationTests: cancellation contracts.
+- FileComparerSummaryTests: changed-line and block summaries.
+- CharacterDifferenceTests: character ranges within modified lines.
+- DifferenceBlockTests: grouping changed lines into blocks.
+- DisplayRowTests: mapping results to aligned display rows.
+- ComparisonIntegrityTests: source files are unchanged by loading and
+  comparing.
 - ComparisonResultsTests: result summary behavior.
 
-WPF interaction and visual behavior require separate acceptance checks.
-Builds and automated tests also run through the Windows CI workflow.
+WPF interaction and visual behavior are verified by hand. Automated WPF
+tests are planned in issue #81. Builds and automated tests also run
+through the Windows CI workflow.
 
 ## Remaining work
 
-- Comparison results and line differences are currently mutable.
-- Character differences, ordered difference blocks, and display-row
-  mapping remain part of the engine work in issue #21.
-- Background comparison and a UI cancellation control are not implemented.
-- The matching table uses memory proportional to the product of the
-  two input line counts; large-file limits remain unresolved.
-- Navigation, synchronized scrolling, and display alignment remain
+- Character differences are computed but not yet highlighted in the UI.
+- Synchronized scrolling and aligned display (using DisplayRows) remain
   part of the interface work in issue #22.
+- Shared handling for Open, Refresh, and Swap is tracked in issue #78.
+- Failing CI on analyzer warnings is tracked in issue #80.
 
 ## Story ownership and verification plan
 
@@ -104,10 +150,10 @@ It does not claim that every acceptance criterion is implemented or tested.
 | --- | --- | --- |
 | #13 Open two files | MainWindow, ITextFileReader, FileSnapshot | Automated read and source-integrity tests; WPF checks for selection, replacement, and cancellation of the file picker. |
 | #14 Side-by-side display | MainWindow and editor panes | WPF checks for read-only content, resizing, and keyboard access. |
-| #15 Highlight differences | FileComparer, ComparisonResults, LineDifference, WPF highlighting | Automated comparison fixtures; WPF checks for added, removed, and modified text. Character highlighting remains unfinished. |
-| #16 Navigate differences | Comparison results and WPF navigation | Planned automated ordering and boundary tests; WPF next/previous and keyboard checks. |
+| #15 Highlight differences | FileComparer, ComparisonResults, LineDifference, WPF highlighting | Automated comparison fixtures; WPF checks for added, removed, and modified lines. Character highlighting in the UI remains unfinished. |
+| #16 Navigate differences | DifferenceBlocks and WPF navigation | Automated block ordering and boundary tests; WPF checks for F7, Shift+F7, wrapping, and selection kept after Swap. |
 | #17 Line numbers and synchronized scrolling | Editor panes and WPF scrolling | WPF checks for line numbers, alignment, and scrolling with unequal file lengths. Synchronization remains unfinished. |
-| #18 Identical/different status | FileComparer, ComparisonResults, MainWindow | Automated equality and summary tests; WPF checks after loading and refresh. |
+| #18 Identical/different status | FileComparer, ComparisonResults, MainWindow | Automated equality and summary tests; WPF checks after Open, Refresh, and Swap. |
 | #19 Clear errors | TextFileReader and MainWindow error handling | Automated failure tests; WPF checks for readable messages, recovery, and preservation of the previous comparison. |
 
 ## Test fixture conventions
