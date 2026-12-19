@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace CodeDiffStudio.Core
 {
     /// <summary>
@@ -10,7 +12,11 @@ namespace CodeDiffStudio.Core
         /// </summary>
         /// <param name="lineNumber">The one-based number of the oversized line.</param>
         public TextFileLineLengthLimitExceededException(int lineNumber)
-            : base($"Line {lineNumber} exceeds the 65,536 UTF-16 code-unit limit. Choose a file with shorter lines.")
+            : base(string.Format(
+                CultureInfo.InvariantCulture,
+                "Line {0} exceeds the {1:N0} UTF-16 code-unit limit. Choose a file with shorter lines.",
+                lineNumber,
+                ComparisonLimits.MaximumLineLength))
         {
         }
     }

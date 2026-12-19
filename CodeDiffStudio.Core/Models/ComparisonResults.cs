@@ -3,8 +3,29 @@ namespace CodeDiffStudio.Core
     /// <summary>
     /// Contains the results of a comparison.
     /// </summary>
-    public class ComparisonResults
+    public sealed class ComparisonResults
     {
+        /// <summary>
+        /// Initializes a new instance of the <see cref="ComparisonResults" /> class.
+        /// </summary>
+        /// <param name="lineDifferences">The line differences in comparison order.</param>
+        /// <param name="differenceBlocks">The ordered difference blocks, or null for none.</param>
+        /// <param name="displayRows">The aligned display rows, or null for none.</param>
+        /// <exception cref="ArgumentNullException">The line differences are null.</exception>
+        public ComparisonResults(
+            IReadOnlyList<LineDifference> lineDifferences,
+            IReadOnlyList<DifferenceBlock>? differenceBlocks = null,
+            IReadOnlyList<DisplayRow>? displayRows = null)
+        {
+            ArgumentNullException.ThrowIfNull(lineDifferences);
+
+            this.LineDifferences = lineDifferences.ToArray().AsReadOnly();
+            this.DifferenceBlocks =
+                (differenceBlocks ?? Array.Empty<DifferenceBlock>()).ToArray().AsReadOnly();
+            this.DisplayRows =
+                (displayRows ?? Array.Empty<DisplayRow>()).ToArray().AsReadOnly();
+        }
+
         /// <summary>
         /// Gets a value indicating whether the compared items are identical.
         /// </summary>
@@ -12,29 +33,14 @@ namespace CodeDiffStudio.Core
         {
             get
             {
-                foreach (LineDifference lineDifference in this.LineDifferences)
-                {
-                    if (lineDifference.DifferenceType != DifferenceType.Unchanged)
-                    {
-                        return false;
-                    }
-                }
-
-                return true;
+                return this.DifferenceCount == 0;
             }
         }
 
         /// <summary>
-        /// Gets the aligned rows in display order, with null source line numbers representing gaps.
-        /// </summary>
-        public IReadOnlyList<DisplayRow> DisplayRows { get; internal set; }
-            = Array.Empty<DisplayRow>();
-
-        /// <summary>
         /// Gets the ordered groups of consecutive changed lines produced by the comparison.
         /// </summary>
-        public IReadOnlyList<DifferenceBlock> DifferenceBlocks { get; internal set; }
-            = Array.Empty<DifferenceBlock>();
+        public IReadOnlyList<DifferenceBlock> DifferenceBlocks { get; }
 
         /// <summary>
         /// Gets the number of differences found in the comparison.
@@ -58,18 +64,13 @@ namespace CodeDiffStudio.Core
         }
 
         /// <summary>
-        /// Gets or sets the line differences identified in the comparison.
+        /// Gets the aligned rows in display order, with null source line numbers representing gaps.
         /// </summary>
-        public List<LineDifference> LineDifferences { get; set; } = new List<LineDifference>();
+        public IReadOnlyList<DisplayRow> DisplayRows { get; }
 
         /// <summary>
-        /// Gets or sets the path of the new file.
+        /// Gets the line differences identified in the comparison.
         /// </summary>
-        public string NewFilePath { get; set; } = string.Empty;
-
-        /// <summary>
-        /// Gets or sets the path to the original file.
-        /// </summary>
-        public string OriginalFilePath { get; set; } = string.Empty;
+        public IReadOnlyList<LineDifference> LineDifferences { get; }
     }
 }

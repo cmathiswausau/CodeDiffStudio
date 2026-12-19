@@ -1,8 +1,4 @@
-﻿// <copyright file="App.xaml.cs" company="CodeDiffStudio">
-// Copyright (c) CodeDiffStudio. All rights reserved.
-// </copyright>
-
-namespace CodeDiffStudio
+﻿namespace CodeDiffStudio
 {
     /// <summary>
     /// Interaction logic for App.xaml.
