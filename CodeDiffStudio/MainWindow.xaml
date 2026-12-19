@@ -8,7 +8,7 @@
     xmlns:avalonEdit="http://icsharpcode.net/sharpdevelop/avalonedit"
     mc:Ignorable="d"
     PreviewKeyDown="MainWindow_PreviewKeyDown"
-    Title="MainWindow"
+    Title="CodeDiff Studio"
     MinWidth="640"
     MinHeight="360"
     Height="450"
@@ -93,19 +93,32 @@
                     AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
             </DockPanel>
         </StackPanel>
-        <avalonEdit:TextEditor
-            x:Name="LeftFileContents"
-            Grid.Row="2"
-            BorderBrush="#B0B0B0"
-            BorderThickness="1"
-            AutomationProperties.Name="Left file contents"
-            IsReadOnly="True"
-            ShowLineNumbers="True"
-            FontFamily="Consolas"
-            FontSize="14"
-            WordWrap="False"
-            HorizontalScrollBarVisibility="Auto"
-            VerticalScrollBarVisibility="Auto" />
+        <StackPanel
+            Grid.Row="1"
+            Grid.Column="1"
+            VerticalAlignment="Bottom"
+            Margin="4,4,0,4">
+            <Button
+                x:Name="SwapButton"
+                MinWidth="32"
+                Height="22"
+                Content="⇄"
+                FontSize="16"
+                ToolTip="Swap left and right"
+                AutomationProperties.Name="Swap left and right"
+                Click="Swap_Click" />
+            <Button
+                x:Name="RefreshButton"
+                MinWidth="32"
+                Height="22"
+                Margin="0,2,0,0"
+                Content="&#xE895;"
+                FontFamily="Segoe MDL2 Assets"
+                FontSize="16"
+                ToolTip="Refresh (F5)"
+                AutomationProperties.Name="Refresh"
+                Click="Refresh_Click" />
+        </StackPanel>
         <StackPanel
             Grid.Row="1"
             Grid.Column="2"
@@ -139,6 +152,19 @@
                     AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
             </DockPanel>
         </StackPanel>
+        <avalonEdit:TextEditor
+            x:Name="LeftFileContents"
+            Grid.Row="2"
+            BorderBrush="#B0B0B0"
+            BorderThickness="1"
+            AutomationProperties.Name="Left file contents"
+            IsReadOnly="True"
+            ShowLineNumbers="True"
+            FontFamily="Consolas"
+            FontSize="14"
+            WordWrap="False"
+            HorizontalScrollBarVisibility="Auto"
+            VerticalScrollBarVisibility="Auto" />
         <avalonEdit:TextEditor
             x:Name="RightFileContents"
             Grid.Row="2"
@@ -200,31 +226,5 @@
             AutomationProperties.Name="Comparison status and file errors"
             AutomationProperties.HelpText="Use arrow keys to read the message, or Ctrl+A and Ctrl+C to copy it."
             Text="Open two files to compare." />
-        <StackPanel
-            Grid.Row="1"
-            Grid.Column="1"
-            VerticalAlignment="Bottom"
-            Margin="4,4,0,4">
-            <Button
-                x:Name="SwapButton"
-                MinWidth="32"
-                Height="22"
-                Content="⇄"
-                FontSize="16"
-                ToolTip="Swap left and right"
-                AutomationProperties.Name="Swap left and right"
-                Click="Swap_Click" />
-            <Button
-                x:Name="RefreshButton"
-                MinWidth="32"
-                Height="22"
-                Margin="0,2,0,0"
-                Content="&#xE895;"
-                FontFamily="Segoe MDL2 Assets"
-                FontSize="16"
-                ToolTip="Refresh (F5)"
-                AutomationProperties.Name="Refresh"
-                Click="Refresh_Click" />
-        </StackPanel>
     </Grid>
 </Window>

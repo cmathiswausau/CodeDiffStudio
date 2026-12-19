@@ -16,7 +16,13 @@ Install the .NET 10 SDK on Windows and run this from the repository root:
 dotnet run --project CodeDiffStudio/CodeDiffStudio.csproj
 ```
 
-Use **Open Left** and **Open Right** to select the files to compare.
+## Using the app
+
+- **Open files:** use **File → Open Left** or **File → Open Right**, or the **...** button beside each path.
+- **Refresh:** **File → Refresh**, the refresh button between the paths, or **F5** reloads both files from disk.
+- **Swap sides:** **Tools → Swap Left/Right** (**Alt+T**, **S**) or the **⇄** button exchanges the panes and compares again in the new direction. With only one file open, Swap moves it to the other side. Files on disk are never changed.
+- **Move between differences:** **F7** for the next difference and **Shift+F7** for the previous one, or the arrow buttons below the panes.
+- **Cancel:** press **Escape** while a file is opening, refreshing, or comparing.
 
 ## Supported text encodings
 
