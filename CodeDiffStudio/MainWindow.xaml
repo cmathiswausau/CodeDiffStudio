@@ -57,8 +57,8 @@
             <MenuItem Header="_Tools">
                 <MenuItem
                     x:Name="SwapMenuItem"
-                    Header="Swap Left/Right"
-                    IsEnabled="False" />
+                    Header="_Swap Left/Right"
+                    Click="Swap_Click" />
             </MenuItem>
         </Menu>
         <StackPanel
@@ -213,7 +213,7 @@
                 FontSize="16"
                 ToolTip="Swap left and right"
                 AutomationProperties.Name="Swap left and right"
-                IsEnabled="False" />
+                Click="Swap_Click" />
             <Button
                 x:Name="RefreshButton"
                 MinWidth="32"
