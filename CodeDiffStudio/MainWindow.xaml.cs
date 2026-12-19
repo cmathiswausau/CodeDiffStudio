@@ -503,6 +503,125 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Shows a file in one pane, or resets the pane to empty when no file is given.
+        /// </summary>
+        /// <param name="paneSelection">The pane to update.</param>
+        /// <param name="snapshot">The file to show, or <see langword="null" /> to empty the pane.</param>
+        private void ShowFileInPane(
+            PaneSelection paneSelection,
+            CodeDiffStudio.Core.FileSnapshot? snapshot)
+        {
+            bool isLeftPane = paneSelection == PaneSelection.Left;
+            string side = isLeftPane ? "Left" : "Right";
+            TextBlock fileName = isLeftPane ? this.LeftFileName : this.RightFileName;
+            TextBox pathBox = isLeftPane ? this.LeftFilePath : this.RightFilePath;
+            ICSharpCode.AvalonEdit.TextEditor fileContents =
+                isLeftPane ? this.LeftFileContents : this.RightFileContents;
+
+            if (snapshot is null)
+            {
+                fileContents.Text = string.Empty;
+                fileName.Text = $"{side} · No file selected";
+                pathBox.Tag = null;
+                pathBox.Text = string.Empty;
+                return;
+            }
+
+            fileContents.Text = snapshot.Text;
+            fileName.Text = $"{side} · {System.IO.Path.GetFileName(snapshot.FilePath)}";
+            pathBox.Tag = snapshot.FilePath;
+            this.UpdateFilePathDisplay(pathBox);
+        }
+
+        /// <summary>
+        /// Swaps the files when the Swap button or menu item is clicked.
+        /// </summary>
+        /// <param name="sender">The button or menu item that raised the event.</param>
+        /// <param name="e">The click event data.</param>
+        private async void Swap_Click(object sender, RoutedEventArgs e)
+        {
+            await this.SwapFilesAsync();
+        }
+
+        /// <summary>
+        /// Exchanges the left and right files. When both panes have files, the comparison is
+        /// recomputed in the new direction. When only one pane has a file, it moves to the other
+        /// pane. Files on disk are not read or changed.
+        /// </summary>
+        /// <returns>A task that completes when the swap finishes.</returns>
+        private async Task SwapFilesAsync()
+        {
+            if (this.isFileOperationRunning ||
+                (this.leftSnapshot is null && this.rightSnapshot is null))
+            {
+                return;
+            }
+
+            CodeDiffStudio.Core.FileSnapshot? newLeftSnapshot = this.rightSnapshot;
+            CodeDiffStudio.Core.FileSnapshot? newRightSnapshot = this.leftSnapshot;
+
+            if (newLeftSnapshot is null || newRightSnapshot is null)
+            {
+                this.leftSnapshot = newLeftSnapshot;
+                this.rightSnapshot = newRightSnapshot;
+                this.ShowFileInPane(PaneSelection.Left, newLeftSnapshot);
+                this.ShowFileInPane(PaneSelection.Right, newRightSnapshot);
+                this.ComparisonStatus.Text = "Open two files to compare.";
+                this.UpdateFileControls();
+                return;
+            }
+
+            using CancellationTokenSource cancellation = new CancellationTokenSource();
+            CancellationToken token = cancellation.Token;
+            this.fileOperationCancellation = cancellation;
+            this.isFileOperationRunning = true;
+            this.UpdateFileControls();
+
+            int differenceToRestore = -1;
+
+            try
+            {
+                CodeDiffStudio.Core.ComparisonResults results = await Task.Run(
+                    () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
+                    token);
+
+                token.ThrowIfCancellationRequested();
+
+                this.leftSnapshot = newLeftSnapshot;
+                this.rightSnapshot = newRightSnapshot;
+                this.ShowFileInPane(PaneSelection.Left, newLeftSnapshot);
+                this.ShowFileInPane(PaneSelection.Right, newRightSnapshot);
+                differenceToRestore = this.currentDifferenceIndex;
+                this.DisplayComparisonResults(results);
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                this.ComparisonStatus.Text =
+                    $"Swap cancelled. Showing previous comparison. {this.lastComparisonSummary}";
+            }
+            catch (CodeDiffStudio.Core.ComparisonLimitExceededException ex)
+            {
+                this.ShowFileError(
+                    $"{newLeftSnapshot.FilePath}\n{newRightSnapshot.FilePath}",
+                    "compare the swapped files",
+                    ex.Message);
+            }
+            finally
+            {
+                this.fileOperationCancellation = null;
+                this.isFileOperationRunning = false;
+                this.UpdateFileControls();
+            }
+
+            if (differenceToRestore >= 0 &&
+                differenceToRestore < this.differenceBlocks.Count)
+            {
+                this.currentDifferenceIndex = differenceToRestore - 1;
+                this.MoveToDifference(1);
+            }
+        }
+
+        /// <summary>
         /// Updates line backgrounds using the comparison results.
         /// </summary>
         /// <param name="results">The differences to highlight.</param>
@@ -577,6 +696,13 @@ namespace CodeDiffStudio
 
             this.RefreshButton.IsEnabled = canRefresh;
             this.RefreshMenuItem.IsEnabled = canRefresh;
+
+            bool canSwap =
+                canOpen &&
+                (this.leftSnapshot is not null || this.rightSnapshot is not null);
+
+            this.SwapButton.IsEnabled = canSwap;
+            this.SwapMenuItem.IsEnabled = canSwap;
 
             this.UpdateDifferenceNavigation();
         }
