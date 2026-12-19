@@ -1,17 +1,18 @@
-namespace CodeDiffStudio;
-
-/// <summary>
-/// Identifies a pane in the file comparison window.
-/// </summary>
-internal enum PaneSelection
+namespace CodeDiffStudio
 {
     /// <summary>
-    /// The left comparison pane.
+    /// Identifies a pane in the file comparison window.
     /// </summary>
-    Left,
+    internal enum PaneSelection
+    {
+        /// <summary>
+        /// The left comparison pane.
+        /// </summary>
+        Left,
 
-    /// <summary>
-    /// The right comparison pane.
-    /// </summary>
-    Right,
+        /// <summary>
+        /// The right comparison pane.
+        /// </summary>
+        Right,
+    }
 }

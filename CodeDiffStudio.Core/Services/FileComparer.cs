@@ -25,7 +25,7 @@ namespace CodeDiffStudio.Core
             ArgumentNullException.ThrowIfNull(newLines);
             cancellationToken.ThrowIfCancellationRequested();
 
-            ComparisonResults results = new ComparisonResults();
+            List<LineDifference> lineDifferences = new List<LineDifference>();
 
             int[,] matchingLineTable = this.BuildMatchingLineTable(
                 originalLines,
@@ -40,71 +40,83 @@ namespace CodeDiffStudio.Core
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                LineDifference lineDifference = new LineDifference();
+                DifferenceType differenceType;
 
                 if (originalIndex >= originalLines.Length)
                 {
-                    lineDifference.DifferenceType = DifferenceType.Added;
+                    differenceType = DifferenceType.Added;
                 }
                 else if (newIndex >= newLines.Length)
                 {
-                    lineDifference.DifferenceType = DifferenceType.Removed;
+                    differenceType = DifferenceType.Removed;
                 }
                 else if (originalLines[originalIndex] == newLines[newIndex])
                 {
-                    lineDifference.DifferenceType = DifferenceType.Unchanged;
+                    differenceType = DifferenceType.Unchanged;
                 }
                 else if (matchingLineTable[originalIndex, newIndex] ==
                     matchingLineTable[originalIndex + 1, newIndex + 1])
                 {
-                    lineDifference.DifferenceType = DifferenceType.Modified;
+                    differenceType = DifferenceType.Modified;
                 }
                 else if (matchingLineTable[originalIndex, newIndex + 1] >
                     matchingLineTable[originalIndex + 1, newIndex])
                 {
-                    lineDifference.DifferenceType = DifferenceType.Added;
+                    differenceType = DifferenceType.Added;
                 }
                 else
                 {
-                    lineDifference.DifferenceType = DifferenceType.Removed;
+                    differenceType = DifferenceType.Removed;
                 }
 
-                if (lineDifference.DifferenceType != DifferenceType.Added)
+                int originalLineNumber = 0;
+                string? originalText = null;
+                int newLineNumber = 0;
+                string? newText = null;
+
+                if (differenceType != DifferenceType.Added)
                 {
-                    lineDifference.OriginalLineNumber = originalIndex + 1;
-                    lineDifference.OriginalText = originalLines[originalIndex];
+                    originalLineNumber = originalIndex + 1;
+                    originalText = originalLines[originalIndex];
                     originalIndex++;
                 }
 
-                if (lineDifference.DifferenceType != DifferenceType.Removed)
+                if (differenceType != DifferenceType.Removed)
                 {
-                    lineDifference.NewLineNumber = newIndex + 1;
-                    lineDifference.NewText = newLines[newIndex];
+                    newLineNumber = newIndex + 1;
+                    newText = newLines[newIndex];
                     newIndex++;
                 }
 
-                if (lineDifference.DifferenceType == DifferenceType.Modified)
+                IReadOnlyList<CharacterDifference>? characterDifferences = null;
+
+                if (differenceType == DifferenceType.Modified)
                 {
-                    lineDifference.CharacterDifferences =
-                        this.BuildCharacterDifferences(
-                            originalLines[lineDifference.OriginalLineNumber - 1],
-                            newLines[lineDifference.NewLineNumber - 1],
-                            cancellationToken);
+                    characterDifferences = this.BuildCharacterDifferences(
+                        originalLines[originalLineNumber - 1],
+                        newLines[newLineNumber - 1],
+                        cancellationToken);
                 }
 
-                results.LineDifferences.Add(lineDifference);
+                lineDifferences.Add(new LineDifference(
+                    differenceType,
+                    originalLineNumber,
+                    originalText,
+                    newLineNumber,
+                    newText,
+                    characterDifferences));
             }
 
-            results.DifferenceBlocks = this.BuildDifferenceBlocks(
-                results.LineDifferences,
+            IReadOnlyList<DifferenceBlock> differenceBlocks = this.BuildDifferenceBlocks(
+                lineDifferences,
                 cancellationToken);
 
-            results.DisplayRows = this.BuildDisplayRows(
-                results.LineDifferences,
+            IReadOnlyList<DisplayRow> displayRows = this.BuildDisplayRows(
+                lineDifferences,
                 cancellationToken);
 
             cancellationToken.ThrowIfCancellationRequested();
-            return results;
+            return new ComparisonResults(lineDifferences, differenceBlocks, displayRows);
         }
 
         /// <summary>
@@ -134,28 +146,26 @@ namespace CodeDiffStudio.Core
 
             if (string.Equals(originalText, newText, StringComparison.Ordinal))
             {
-                ComparisonResults results = new ComparisonResults();
+                List<LineDifference> unchangedLines = new List<LineDifference>();
 
                 for (int index = 0; index < originalLines.Length; index++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    results.LineDifferences.Add(new LineDifference
-                    {
-                        DifferenceType = DifferenceType.Unchanged,
-                        OriginalLineNumber = index + 1,
-                        NewLineNumber = index + 1,
-                        OriginalText = originalLines[index],
-                        NewText = originalLines[index],
-                    });
+                    unchangedLines.Add(new LineDifference(
+                        DifferenceType.Unchanged,
+                        index + 1,
+                        originalLines[index],
+                        index + 1,
+                        originalLines[index]));
                 }
 
-                results.DisplayRows = this.BuildDisplayRows(
-                    results.LineDifferences,
+                IReadOnlyList<DisplayRow> displayRows = this.BuildDisplayRows(
+                    unchangedLines,
                     cancellationToken);
 
                 cancellationToken.ThrowIfCancellationRequested();
-                return results;
+                return new ComparisonResults(unchangedLines, displayRows: displayRows);
             }
 
             string[] newLines = this.SplitLinesWithEndings(
@@ -182,13 +192,11 @@ namespace CodeDiffStudio.Core
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            const long maximumMatchingCells = 1_000_000;
-
             long matchingCells =
                 ((long)originalText.Length + 1) *
                 ((long)newText.Length + 1);
 
-            if (matchingCells > maximumMatchingCells)
+            if (matchingCells > ComparisonLimits.MaximumMatchingCells)
             {
                 return this.BuildCharacterFallback(
                     originalText,
@@ -506,13 +514,12 @@ namespace CodeDiffStudio.Core
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            const long maximumMatchingCells = 1_000_000;
 
             long matchingCells =
                 ((long)originalLines.Length + 1) *
                 ((long)newLines.Length + 1);
 
-            if (matchingCells > maximumMatchingCells)
+            if (matchingCells > ComparisonLimits.MaximumMatchingCells)
             {
                 throw new ComparisonLimitExceededException();
             }
