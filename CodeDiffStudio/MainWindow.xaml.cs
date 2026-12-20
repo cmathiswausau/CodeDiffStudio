@@ -108,6 +108,127 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Reloads both selected files and displays the new comparison after it succeeds.
+        /// </summary>
+        /// <returns>A task that completes when the refresh finishes.</returns>
+        private async Task RefreshFilesAsync()
+        {
+            if (this.isFileOperationRunning ||
+                this.leftSnapshot is not FileSnapshot leftFile ||
+                this.rightSnapshot is not FileSnapshot rightFile)
+            {
+                return;
+            }
+
+            string pathBeingRead = leftFile.FilePath;
+
+            await this.RunFileOperationAsync(
+                "Refresh",
+                async token =>
+                {
+                    FileSnapshot newLeftSnapshot =
+                        await this.textFileReader.ReadAsync(leftFile.FilePath, token);
+
+                    pathBeingRead = rightFile.FilePath;
+                    FileSnapshot newRightSnapshot =
+                        await this.textFileReader.ReadAsync(rightFile.FilePath, token);
+
+                    ComparisonResults results = await Task.Run(
+                        () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
+                        token);
+
+                    token.ThrowIfCancellationRequested();
+
+                    this.leftSnapshot = newLeftSnapshot;
+                    this.rightSnapshot = newRightSnapshot;
+                    this.LeftFileContents.Text = newLeftSnapshot.Text;
+                    this.RightFileContents.Text = newRightSnapshot.Text;
+
+                    this.DisplayComparisonResults(results);
+                },
+                ex =>
+                {
+                    if (ex is ComparisonLimitExceededException)
+                    {
+                        this.ShowFileError(
+                            $"{leftFile.FilePath}\n{rightFile.FilePath}",
+                            "refresh the comparison",
+                            ex.Message);
+                    }
+                    else
+                    {
+                        this.ShowFileError(
+                            pathBeingRead,
+                            "reload the file",
+                            FileErrorMessages.GetRecoveryInstruction(ex, true));
+                    }
+                });
+        }
+
+        /// <summary>
+        /// Exchanges the left and right files. When both panes have files, the comparison is
+        /// recomputed in the new direction. When only one pane has a file, it moves to the other
+        /// pane. Files on disk are not read or changed.
+        /// </summary>
+        /// <returns>A task that completes when the swap finishes.</returns>
+        private async Task SwapFilesAsync()
+        {
+            if (this.isFileOperationRunning ||
+                (this.leftSnapshot is null && this.rightSnapshot is null))
+            {
+                return;
+            }
+
+            FileSnapshot? newLeftSnapshot = this.rightSnapshot;
+            FileSnapshot? newRightSnapshot = this.leftSnapshot;
+
+            if (newLeftSnapshot is null || newRightSnapshot is null)
+            {
+                this.leftSnapshot = newLeftSnapshot;
+                this.rightSnapshot = newRightSnapshot;
+                this.ShowFileInPane(PaneSelection.Left, newLeftSnapshot);
+                this.ShowFileInPane(PaneSelection.Right, newRightSnapshot);
+                this.ComparisonStatus.Text = "Open two files to compare.";
+                this.UpdateFileControls();
+                return;
+            }
+
+            int differenceToRestore = -1;
+
+            await this.RunFileOperationAsync(
+                "Swap",
+                async token =>
+                {
+                    ComparisonResults results = await Task.Run(
+                        () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
+                        token);
+
+                    token.ThrowIfCancellationRequested();
+
+                    this.leftSnapshot = newLeftSnapshot;
+                    this.rightSnapshot = newRightSnapshot;
+                    this.ShowFileInPane(PaneSelection.Left, newLeftSnapshot);
+                    this.ShowFileInPane(PaneSelection.Right, newRightSnapshot);
+                    differenceToRestore = this.currentDifferenceIndex;
+                    this.DisplayComparisonResults(results);
+                },
+                ex =>
+                {
+                    this.ShowFileError(
+                        $"{newLeftSnapshot.FilePath}\n{newRightSnapshot.FilePath}",
+                        "compare the swapped files",
+                        ex.Message);
+                });
+
+            if (differenceToRestore >= 0 &&
+                differenceToRestore < this.differenceBlocks.Count)
+            {
+                this.currentDifferenceIndex = differenceToRestore - 1;
+                this.MoveToDifference(1);
+            }
+        }
+
+        /// <summary>
         /// Displays the highlights and summary for a completed comparison.
         /// </summary>
         /// <param name="results">The completed comparison results.</param>
@@ -228,16 +349,10 @@ namespace CodeDiffStudio
         /// Opens a file picker and loads the selected file after any comparison succeeds.
         /// </summary>
         /// <param name="paneSelection">The pane that receives the file.</param>
-        /// <param name="openButton">The button that opens the picker for the pane.</param>
-        /// <param name="fileName">The label that displays the selected file name.</param>
-        /// <param name="fileContents">The editor that displays the file contents.</param>
         /// <param name="pickerTitle">The title of the file picker.</param>
         /// <returns>A task that completes when the file-opening operation finishes.</returns>
         private async Task OpenFileAsync(
             PaneSelection paneSelection,
-            Button openButton,
-            TextBlock fileName,
-            ICSharpCode.AvalonEdit.TextEditor fileContents,
             string pickerTitle)
         {
             if (this.isFileOperationRunning)
@@ -256,89 +371,58 @@ namespace CodeDiffStudio
                 return;
             }
 
-            using CancellationTokenSource cancellation = new CancellationTokenSource();
-            CancellationToken token = cancellation.Token;
-            this.fileOperationCancellation = cancellation;
-            this.isFileOperationRunning = true;
-            this.UpdateFileControls();
-
-            try
-            {
-                FileSnapshot snapshot =
-                    await this.textFileReader.ReadAsync(picker.FileName, token);
-
-                FileSnapshot? proposedLeft =
-                    paneSelection == PaneSelection.Left ? snapshot : this.leftSnapshot;
-                FileSnapshot? proposedRight =
-                    paneSelection == PaneSelection.Right ? snapshot : this.rightSnapshot;
-
-                ComparisonResults? results = null;
-                if (proposedLeft is not null && proposedRight is not null)
+            await this.RunFileOperationAsync(
+                "Open",
+                async token =>
                 {
-                    results = await Task.Run(
-                        () => this.fileComparer.CompareText(proposedLeft.Text, proposedRight.Text, token),
-                        token);
-                }
+                    FileSnapshot snapshot =
+                        await this.textFileReader.ReadAsync(picker.FileName, token);
 
-                token.ThrowIfCancellationRequested();
+                    FileSnapshot? proposedLeft =
+                        paneSelection == PaneSelection.Left ? snapshot : this.leftSnapshot;
+                    FileSnapshot? proposedRight =
+                        paneSelection == PaneSelection.Right ? snapshot : this.rightSnapshot;
 
-                this.leftSnapshot = proposedLeft;
-                this.rightSnapshot = proposedRight;
-                fileContents.Text = snapshot.Text;
-
-                bool isLeftPane = paneSelection == PaneSelection.Left;
-                string side = isLeftPane ? "Left" : "Right";
-                fileName.Text = $"{side} · {Path.GetFileName(snapshot.FilePath)}";
-
-                TextBox pathBox = isLeftPane ? this.LeftFilePath : this.RightFilePath;
-                pathBox.Tag = snapshot.FilePath;
-                this.UpdateFilePathDisplay(pathBox);
-
-                if (results is null)
-                {
-                    this.ComparisonStatus.Text = "Open two files to compare.";
-                }
-                else
-                {
-                    this.DisplayComparisonResults(results);
-                }
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                this.ComparisonStatus.Text = this.lastComparisonSummary is null
-                    ? "Open cancelled."
-                    : $"Open cancelled. Showing previous comparison. {this.lastComparisonSummary}";
-            }
-            catch (ComparisonLimitExceededException ex)
-            {
-                this.ShowFileError(
-                    picker.FileName,
-                    "compare the selected file with the other pane",
-                    ex.Message);
-            }
-            catch (System.Exception ex) when (
-                ex is IOException or System.UnauthorizedAccessException or
-                DecoderFallbackException)
-            {
-                this.ShowFileError(
-                    picker.FileName,
-                    "open the file",
-                    ex switch
+                    ComparisonResults? results = null;
+                    if (proposedLeft is not null && proposedRight is not null)
                     {
-                        TextFileSizeLimitExceededException or
-                        TextFileLineLengthLimitExceededException => ex.Message,
-                        DecoderFallbackException =>
-                            "The file contains invalid text for its encoding. Save it as valid UTF-8 in a text editor, or choose another file.",
-                        System.UnauthorizedAccessException => "Access was denied. Choose another file.",
-                        _ => "Try opening the file again or choose another file.",
-                    });
-            }
-            finally
-            {
-                this.fileOperationCancellation = null;
-                this.isFileOperationRunning = false;
-                this.UpdateFileControls();
-            }
+                        results = await Task.Run(
+                            () => this.fileComparer.CompareText(proposedLeft.Text, proposedRight.Text, token),
+                            token);
+                    }
+
+                    token.ThrowIfCancellationRequested();
+
+                    this.leftSnapshot = proposedLeft;
+                    this.rightSnapshot = proposedRight;
+                    this.ShowFileInPane(paneSelection, snapshot);
+
+                    if (results is null)
+                    {
+                        this.ComparisonStatus.Text = "Open two files to compare.";
+                    }
+                    else
+                    {
+                        this.DisplayComparisonResults(results);
+                    }
+                },
+                ex =>
+                {
+                    if (ex is ComparisonLimitExceededException)
+                    {
+                        this.ShowFileError(
+                            picker.FileName,
+                            "compare the selected file with the other pane",
+                            ex.Message);
+                    }
+                    else
+                    {
+                        this.ShowFileError(
+                            picker.FileName,
+                            "open the file",
+                            FileErrorMessages.GetRecoveryInstruction(ex, false));
+                    }
+                });
         }
 
         /// <summary>
@@ -348,12 +432,7 @@ namespace CodeDiffStudio
         /// <param name="e">The click event data.</param>
         private async void OpenLeft_Click(object sender, RoutedEventArgs e)
         {
-            await this.OpenFileAsync(
-                PaneSelection.Left,
-                this.OpenLeftButton,
-                this.LeftFileName,
-                this.LeftFileContents,
-                "Open left file");
+            await this.OpenFileAsync(PaneSelection.Left, "Open left file");
         }
 
         /// <summary>
@@ -363,12 +442,7 @@ namespace CodeDiffStudio
         /// <param name="e">The event data.</param>
         private async void OpenRight_Click(object sender, RoutedEventArgs e)
         {
-            await this.OpenFileAsync(
-                PaneSelection.Right,
-                this.OpenRightButton,
-                this.RightFileName,
-                this.RightFileContents,
-                "Open right file");
+            await this.OpenFileAsync(PaneSelection.Right, "Open right file");
         }
 
         /// <summary>
@@ -392,77 +466,39 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Reloads both selected files and displays the new comparison after it succeeds.
+        /// Runs a file operation with the busy state, Escape cancellation and error handling that
+        /// Open, Refresh and Swap share.
         /// </summary>
-        /// <returns>A task that completes when the refresh finishes.</returns>
-        private async Task RefreshFilesAsync()
+        /// <param name="operationName">The name shown if the operation is cancelled, such as "Open".</param>
+        /// <param name="operation">The work to run. It receives the token that Escape cancels.</param>
+        /// <param name="showError">Shows a file or comparison error for this operation.</param>
+        /// <returns>A task that completes when the operation finishes.</returns>
+        private async Task RunFileOperationAsync(
+            string operationName,
+            Func<CancellationToken, Task> operation,
+            Action<Exception> showError)
         {
-            if (this.isFileOperationRunning ||
-                this.leftSnapshot is not FileSnapshot leftFile ||
-                this.rightSnapshot is not FileSnapshot rightFile)
-            {
-                return;
-            }
-
             using CancellationTokenSource cancellation = new CancellationTokenSource();
             CancellationToken token = cancellation.Token;
             this.fileOperationCancellation = cancellation;
             this.isFileOperationRunning = true;
             this.UpdateFileControls();
 
-            string pathBeingRead = leftFile.FilePath;
             try
             {
-                FileSnapshot newLeftSnapshot =
-                    await this.textFileReader.ReadAsync(leftFile.FilePath, token);
-
-                pathBeingRead = rightFile.FilePath;
-                FileSnapshot newRightSnapshot =
-                    await this.textFileReader.ReadAsync(rightFile.FilePath, token);
-
-                ComparisonResults results = await Task.Run(
-                    () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
-                    token);
-
-                token.ThrowIfCancellationRequested();
-
-                this.leftSnapshot = newLeftSnapshot;
-                this.rightSnapshot = newRightSnapshot;
-                this.LeftFileContents.Text = newLeftSnapshot.Text;
-                this.RightFileContents.Text = newRightSnapshot.Text;
-
-                this.DisplayComparisonResults(results);
+                await operation(token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                this.ComparisonStatus.Text =
-                    $"Refresh cancelled. Showing previous comparison. {this.lastComparisonSummary}";
+                this.ComparisonStatus.Text = this.lastComparisonSummary is null
+                    ? $"{operationName} cancelled."
+                    : $"{operationName} cancelled. Showing previous comparison. {this.lastComparisonSummary}";
             }
-            catch (ComparisonLimitExceededException ex)
+            catch (Exception ex) when (
+                ex is ComparisonLimitExceededException or IOException or
+                UnauthorizedAccessException or DecoderFallbackException)
             {
-                this.ShowFileError(
-                    $"{leftFile.FilePath}\n{rightFile.FilePath}",
-                    "refresh the comparison",
-                    ex.Message);
-            }
-            catch (System.Exception ex) when (
-                ex is IOException or System.UnauthorizedAccessException or
-                DecoderFallbackException)
-            {
-                string recoveryInstruction = ex switch
-                {
-                    TextFileSizeLimitExceededException or
-                    TextFileLineLengthLimitExceededException => ex.Message,
-                    DecoderFallbackException =>
-                        "The file contains invalid text for its encoding. Save it as valid UTF-8 in a text editor and press F5, or choose a replacement file.",
-                    System.UnauthorizedAccessException => "Access was denied. Restore access and press F5, or choose a replacement file.",
-                    _ => "Press F5 to retry or choose a replacement file.",
-                };
-
-                this.ShowFileError(
-                    pathBeingRead,
-                    "reload the file",
-                    recoveryInstruction);
+                showError(ex);
             }
             finally
             {
@@ -534,84 +570,6 @@ namespace CodeDiffStudio
         private async void Swap_Click(object sender, RoutedEventArgs e)
         {
             await this.SwapFilesAsync();
-        }
-
-        /// <summary>
-        /// Exchanges the left and right files. When both panes have files, the comparison is
-        /// recomputed in the new direction. When only one pane has a file, it moves to the other
-        /// pane. Files on disk are not read or changed.
-        /// </summary>
-        /// <returns>A task that completes when the swap finishes.</returns>
-        private async Task SwapFilesAsync()
-        {
-            if (this.isFileOperationRunning ||
-                (this.leftSnapshot is null && this.rightSnapshot is null))
-            {
-                return;
-            }
-
-            FileSnapshot? newLeftSnapshot = this.rightSnapshot;
-            FileSnapshot? newRightSnapshot = this.leftSnapshot;
-
-            if (newLeftSnapshot is null || newRightSnapshot is null)
-            {
-                this.leftSnapshot = newLeftSnapshot;
-                this.rightSnapshot = newRightSnapshot;
-                this.ShowFileInPane(PaneSelection.Left, newLeftSnapshot);
-                this.ShowFileInPane(PaneSelection.Right, newRightSnapshot);
-                this.ComparisonStatus.Text = "Open two files to compare.";
-                this.UpdateFileControls();
-                return;
-            }
-
-            using CancellationTokenSource cancellation = new CancellationTokenSource();
-            CancellationToken token = cancellation.Token;
-            this.fileOperationCancellation = cancellation;
-            this.isFileOperationRunning = true;
-            this.UpdateFileControls();
-
-            int differenceToRestore = -1;
-
-            try
-            {
-                ComparisonResults results = await Task.Run(
-                    () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
-                    token);
-
-                token.ThrowIfCancellationRequested();
-
-                this.leftSnapshot = newLeftSnapshot;
-                this.rightSnapshot = newRightSnapshot;
-                this.ShowFileInPane(PaneSelection.Left, newLeftSnapshot);
-                this.ShowFileInPane(PaneSelection.Right, newRightSnapshot);
-                differenceToRestore = this.currentDifferenceIndex;
-                this.DisplayComparisonResults(results);
-            }
-            catch (OperationCanceledException) when (token.IsCancellationRequested)
-            {
-                this.ComparisonStatus.Text =
-                    $"Swap cancelled. Showing previous comparison. {this.lastComparisonSummary}";
-            }
-            catch (ComparisonLimitExceededException ex)
-            {
-                this.ShowFileError(
-                    $"{newLeftSnapshot.FilePath}\n{newRightSnapshot.FilePath}",
-                    "compare the swapped files",
-                    ex.Message);
-            }
-            finally
-            {
-                this.fileOperationCancellation = null;
-                this.isFileOperationRunning = false;
-                this.UpdateFileControls();
-            }
-
-            if (differenceToRestore >= 0 &&
-                differenceToRestore < this.differenceBlocks.Count)
-            {
-                this.currentDifferenceIndex = differenceToRestore - 1;
-                this.MoveToDifference(1);
-            }
         }
 
         /// <summary>
