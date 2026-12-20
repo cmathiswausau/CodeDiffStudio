@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace CodeDiffStudio.Tests
 {
     /// <summary>
@@ -26,8 +28,8 @@ namespace CodeDiffStudio.Tests
 
                 cancellationSource.Cancel();
 
-                CodeDiffStudio.Core.ITextFileReader reader =
-                    new CodeDiffStudio.Core.TextFileReader();
+                ITextFileReader reader =
+                    new TextFileReader();
 
                 await Assert.ThrowsAsync<OperationCanceledException>(
                     () => reader.ReadAsync(
@@ -54,8 +56,8 @@ namespace CodeDiffStudio.Tests
             {
                 await File.WriteAllTextAsync(filePath, text);
 
-                CodeDiffStudio.Core.TextFileReader reader = new CodeDiffStudio.Core.TextFileReader();
-                CodeDiffStudio.Core.FileSnapshot snapshot = await reader.ReadAsync(filePath);
+                TextFileReader reader = new TextFileReader();
+                FileSnapshot snapshot = await reader.ReadAsync(filePath);
 
                 Assert.AreEqual(text, snapshot.Text);
             }
@@ -79,8 +81,8 @@ namespace CodeDiffStudio.Tests
             {
                 await File.WriteAllTextAsync(filePath, text);
 
-                CodeDiffStudio.Core.TextFileReader reader = new CodeDiffStudio.Core.TextFileReader();
-                await Assert.ThrowsExactlyAsync<CodeDiffStudio.Core.TextFileSizeLimitExceededException>(
+                TextFileReader reader = new TextFileReader();
+                await Assert.ThrowsExactlyAsync<TextFileSizeLimitExceededException>(
                     () => reader.ReadAsync(filePath));
             }
             finally
@@ -103,8 +105,8 @@ namespace CodeDiffStudio.Tests
             {
                 await File.WriteAllTextAsync(filePath, text);
 
-                CodeDiffStudio.Core.TextFileReader reader = new CodeDiffStudio.Core.TextFileReader();
-                CodeDiffStudio.Core.FileSnapshot snapshot = await reader.ReadAsync(filePath);
+                TextFileReader reader = new TextFileReader();
+                FileSnapshot snapshot = await reader.ReadAsync(filePath);
 
                 Assert.AreEqual(text, snapshot.Text);
             }
@@ -129,15 +131,15 @@ namespace CodeDiffStudio.Tests
             {
                 await File.WriteAllTextAsync(filePath, "Original text");
 
-                CodeDiffStudio.Core.ITextFileReader reader =
-                    new CodeDiffStudio.Core.TextFileReader();
+                ITextFileReader reader =
+                    new TextFileReader();
 
-                CodeDiffStudio.Core.FileSnapshot originalSnapshot =
+                FileSnapshot originalSnapshot =
                     await reader.ReadAsync(filePath);
 
                 await File.WriteAllTextAsync(filePath, "Updated text");
 
-                CodeDiffStudio.Core.FileSnapshot updatedSnapshot =
+                FileSnapshot updatedSnapshot =
                     await reader.ReadAsync(filePath);
 
                 Assert.AreEqual("Original text", originalSnapshot.Text);
@@ -162,8 +164,8 @@ namespace CodeDiffStudio.Tests
                 Path.GetTempPath(),
                 $"{Guid.NewGuid():N}.txt");
 
-            CodeDiffStudio.Core.ITextFileReader reader =
-                new CodeDiffStudio.Core.TextFileReader();
+            ITextFileReader reader =
+                new TextFileReader();
 
             await Assert.ThrowsExactlyAsync<FileNotFoundException>(
                 () => reader.ReadAsync(filePath));
@@ -183,9 +185,9 @@ namespace CodeDiffStudio.Tests
             {
                 await File.WriteAllTextAsync(filePath, text);
 
-                CodeDiffStudio.Core.TextFileReader reader = new CodeDiffStudio.Core.TextFileReader();
+                TextFileReader reader = new TextFileReader();
                 var exception =
-                    await Assert.ThrowsExactlyAsync<CodeDiffStudio.Core.TextFileLineLengthLimitExceededException>(
+                    await Assert.ThrowsExactlyAsync<TextFileLineLengthLimitExceededException>(
                         () => reader.ReadAsync(filePath));
 
                 StringAssert.Contains(exception.Message, "Line 3");
@@ -220,8 +222,8 @@ namespace CodeDiffStudio.Tests
                 Path.GetTempPath(),
                 $"{Guid.NewGuid():N}.txt");
 
-            System.Text.Encoding encoding =
-                System.Text.Encoding.GetEncoding(codePage);
+            Encoding encoding =
+                Encoding.GetEncoding(codePage);
 
             byte[] preamble = encoding.GetPreamble();
             byte[] content = encoding.GetBytes(text);
@@ -239,20 +241,20 @@ namespace CodeDiffStudio.Tests
             {
                 await File.WriteAllBytesAsync(filePath, originalBytes);
 
-                CodeDiffStudio.Core.TextFileReader reader =
-                    new CodeDiffStudio.Core.TextFileReader();
+                TextFileReader reader =
+                    new TextFileReader();
 
-                CodeDiffStudio.Core.FileSnapshot snapshot =
+                FileSnapshot snapshot =
                     await reader.ReadAsync(filePath);
 
                 Assert.AreEqual(text, snapshot.Text);
                 Assert.AreEqual(expectedName, snapshot.Metadata.EncodingName);
                 Assert.IsTrue(snapshot.Metadata.HasByteOrderMark);
 
-                CodeDiffStudio.Core.LineEndingStyle expectedStyle =
+                LineEndingStyle expectedStyle =
                     text.Length == 0
-                        ? CodeDiffStudio.Core.LineEndingStyle.None
-                        : CodeDiffStudio.Core.LineEndingStyle.CRLF;
+                        ? LineEndingStyle.None
+                        : LineEndingStyle.CRLF;
 
                 Assert.AreEqual(expectedStyle, snapshot.Metadata.LineEndingStyle);
 
@@ -273,33 +275,33 @@ namespace CodeDiffStudio.Tests
         /// <param name="expectedStyle">The expected line-ending style.</param>
         /// <returns>A task representing the asynchronous test.</returns>
         [TestMethod]
-        [DataRow("", CodeDiffStudio.Core.LineEndingStyle.None)]
-        [DataRow("Plain text", CodeDiffStudio.Core.LineEndingStyle.None)]
-        [DataRow("A\nB\n", CodeDiffStudio.Core.LineEndingStyle.LF)]
-        [DataRow("A\r\nB\r\n", CodeDiffStudio.Core.LineEndingStyle.CRLF)]
-        [DataRow("A\rB\r", CodeDiffStudio.Core.LineEndingStyle.CR)]
-        [DataRow("A\r\nB\n", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
-        [DataRow("A\rB\n", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
-        [DataRow("A\r\nB\r", CodeDiffStudio.Core.LineEndingStyle.Mixed)]
+        [DataRow("", LineEndingStyle.None)]
+        [DataRow("Plain text", LineEndingStyle.None)]
+        [DataRow("A\nB\n", LineEndingStyle.LF)]
+        [DataRow("A\r\nB\r\n", LineEndingStyle.CRLF)]
+        [DataRow("A\rB\r", LineEndingStyle.CR)]
+        [DataRow("A\r\nB\n", LineEndingStyle.Mixed)]
+        [DataRow("A\rB\n", LineEndingStyle.Mixed)]
+        [DataRow("A\r\nB\r", LineEndingStyle.Mixed)]
         public async Task ReadingCapturesLineEndingMetadata(
             string text,
-            CodeDiffStudio.Core.LineEndingStyle expectedStyle)
+            LineEndingStyle expectedStyle)
         {
             string filePath = Path.Combine(
                 Path.GetTempPath(),
                 $"{Guid.NewGuid():N}.txt");
 
             byte[] originalBytes =
-                new System.Text.UTF8Encoding(false).GetBytes(text);
+                new UTF8Encoding(false).GetBytes(text);
 
             try
             {
                 await File.WriteAllBytesAsync(filePath, originalBytes);
 
-                CodeDiffStudio.Core.TextFileReader reader =
-                    new CodeDiffStudio.Core.TextFileReader();
+                TextFileReader reader =
+                    new TextFileReader();
 
-                CodeDiffStudio.Core.FileSnapshot snapshot =
+                FileSnapshot snapshot =
                     await reader.ReadAsync(filePath);
 
                 Assert.AreEqual(text, snapshot.Text);
@@ -333,10 +335,10 @@ namespace CodeDiffStudio.Tests
             {
                 await File.WriteAllBytesAsync(filePath, new byte[] { 0x41, (byte)invalidByte });
 
-                CodeDiffStudio.Core.TextFileReader reader =
-                    new CodeDiffStudio.Core.TextFileReader();
+                TextFileReader reader =
+                    new TextFileReader();
 
-                await Assert.ThrowsExactlyAsync<System.Text.DecoderFallbackException>(
+                await Assert.ThrowsExactlyAsync<DecoderFallbackException>(
                     () => reader.ReadAsync(filePath));
             }
             finally
@@ -362,16 +364,16 @@ namespace CodeDiffStudio.Tests
                 $"{Guid.NewGuid():N}.txt");
 
             byte[] originalBytes =
-                new System.Text.UTF8Encoding(false).GetBytes(expectedText);
+                new UTF8Encoding(false).GetBytes(expectedText);
 
             try
             {
                 await File.WriteAllBytesAsync(filePath, originalBytes);
 
-                CodeDiffStudio.Core.ITextFileReader reader =
-                    new CodeDiffStudio.Core.TextFileReader();
+                ITextFileReader reader =
+                    new TextFileReader();
 
-                CodeDiffStudio.Core.FileSnapshot snapshot =
+                FileSnapshot snapshot =
                     await reader.ReadAsync(filePath);
                 byte[] remainingBytes = await File.ReadAllBytesAsync(filePath);
 
@@ -417,10 +419,10 @@ namespace CodeDiffStudio.Tests
             {
                 await File.WriteAllBytesAsync(filePath, Convert.FromHexString(hexBytes));
 
-                CodeDiffStudio.Core.TextFileReader reader =
-                    new CodeDiffStudio.Core.TextFileReader();
+                TextFileReader reader =
+                    new TextFileReader();
 
-                await Assert.ThrowsExactlyAsync<System.Text.DecoderFallbackException>(
+                await Assert.ThrowsExactlyAsync<DecoderFallbackException>(
                     () => reader.ReadAsync(filePath));
             }
             finally

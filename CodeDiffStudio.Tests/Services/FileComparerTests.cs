@@ -12,24 +12,24 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void DifferentLineEndingsAreModified()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string originalText = "First line\r\nSecond line";
             string newText = "First line\nSecond line";
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(originalText, newText);
 
             Assert.IsFalse(results.AreIdentical);
             Assert.AreEqual(1, results.DifferenceCount);
             Assert.AreEqual(2, results.LineDifferences.Count);
 
-            CodeDiffStudio.Core.LineDifference line =
+            LineDifference line =
                 results.LineDifferences[0];
 
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Modified,
+                DifferenceType.Modified,
                 line.DifferenceType);
             Assert.AreEqual("First line\r\n", line.OriginalText);
             Assert.AreEqual("First line\n", line.NewText);
@@ -41,24 +41,24 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void DifferentLinesAreModified()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = { "First line", "Old text" };
             string[] newLines = { "First line", "New text" };
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.Compare(originalLines, newLines);
 
             Assert.IsFalse(results.AreIdentical);
             Assert.AreEqual(1, results.DifferenceCount);
             Assert.AreEqual(2, results.LineDifferences.Count);
 
-            CodeDiffStudio.Core.LineDifference line =
+            LineDifference line =
                 results.LineDifferences[1];
 
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Modified,
+                DifferenceType.Modified,
                 line.DifferenceType);
             Assert.AreEqual(2, line.OriginalLineNumber);
             Assert.AreEqual(2, line.NewLineNumber);
@@ -72,13 +72,13 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void EmptyFilesHaveNoDifferences()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = new string[0];
             string[] newLines = new string[0];
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.Compare(originalLines, newLines);
 
             Assert.IsTrue(results.AreIdentical);
@@ -92,24 +92,24 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void ExtraNewLineIsAdded()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = { "First line" };
             string[] newLines = { "First line", "Added text" };
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.Compare(originalLines, newLines);
 
             Assert.IsFalse(results.AreIdentical);
             Assert.AreEqual(1, results.DifferenceCount);
             Assert.AreEqual(2, results.LineDifferences.Count);
 
-            CodeDiffStudio.Core.LineDifference line =
+            LineDifference line =
                 results.LineDifferences[1];
 
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Added,
+                DifferenceType.Added,
                 line.DifferenceType);
             Assert.AreEqual(0, line.OriginalLineNumber);
             Assert.AreEqual(2, line.NewLineNumber);
@@ -123,24 +123,24 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void ExtraOriginalLineIsRemoved()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = { "First line", "Removed text" };
             string[] newLines = { "First line" };
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.Compare(originalLines, newLines);
 
             Assert.IsFalse(results.AreIdentical);
             Assert.AreEqual(1, results.DifferenceCount);
             Assert.AreEqual(2, results.LineDifferences.Count);
 
-            CodeDiffStudio.Core.LineDifference line =
+            LineDifference line =
                 results.LineDifferences[1];
 
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Removed,
+                DifferenceType.Removed,
                 line.DifferenceType);
             Assert.AreEqual(2, line.OriginalLineNumber);
             Assert.AreEqual(0, line.NewLineNumber);
@@ -154,22 +154,22 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void InsertedMiddleLinePreservesFollowingMatch()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = { "First", "Last" };
             string[] newLines = { "First", "Inserted", "Last" };
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.Compare(originalLines, newLines);
 
             Assert.AreEqual(1, results.DifferenceCount);
             Assert.AreEqual(3, results.LineDifferences.Count);
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Added,
+                DifferenceType.Added,
                 results.LineDifferences[1].DifferenceType);
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Unchanged,
+                DifferenceType.Unchanged,
                 results.LineDifferences[2].DifferenceType);
             Assert.AreEqual(2, results.LineDifferences[2].OriginalLineNumber);
             Assert.AreEqual(3, results.LineDifferences[2].NewLineNumber);
@@ -181,28 +181,28 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void InsertionBetweenRepeatedLinesPreservesMatches()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = { "Repeat", "Repeat", "Last" };
             string[] newLines = { "Repeat", "Inserted", "Repeat", "Last" };
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.Compare(originalLines, newLines);
 
             Assert.AreEqual(1, results.DifferenceCount);
             Assert.AreEqual(4, results.LineDifferences.Count);
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Added,
+                DifferenceType.Added,
                 results.LineDifferences[1].DifferenceType);
             Assert.AreEqual("Inserted", results.LineDifferences[1].NewText);
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Unchanged,
+                DifferenceType.Unchanged,
                 results.LineDifferences[2].DifferenceType);
             Assert.AreEqual(2, results.LineDifferences[2].OriginalLineNumber);
             Assert.AreEqual(3, results.LineDifferences[2].NewLineNumber);
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Unchanged,
+                DifferenceType.Unchanged,
                 results.LineDifferences[3].DifferenceType);
         }
 
@@ -212,13 +212,13 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void MatchingLinesAreUnchanged()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = { "First line", "Second line" };
             string[] newLines = { "First line", "Second line" };
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.Compare(originalLines, newLines);
 
             Assert.IsTrue(results.AreIdentical);
@@ -227,11 +227,11 @@ namespace CodeDiffStudio.Tests
 
             for (int index = 0; index < originalLines.Length; index++)
             {
-                CodeDiffStudio.Core.LineDifference line =
+                LineDifference line =
                     results.LineDifferences[index];
 
                 Assert.AreEqual(
-                    CodeDiffStudio.Core.DifferenceType.Unchanged,
+                    DifferenceType.Unchanged,
                     line.DifferenceType);
                 Assert.AreEqual(index + 1, line.OriginalLineNumber);
                 Assert.AreEqual(index + 1, line.NewLineNumber);
@@ -246,12 +246,12 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void MatchingTextPreservesLineEndings()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string text = "First\r\nSecond\nThird\rFourth";
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(text, text);
 
             Assert.IsTrue(results.AreIdentical);
@@ -262,11 +262,11 @@ namespace CodeDiffStudio.Tests
 
             for (int index = 0; index < expectedLines.Length; index++)
             {
-                CodeDiffStudio.Core.LineDifference line =
+                LineDifference line =
                     results.LineDifferences[index];
 
                 Assert.AreEqual(
-                    CodeDiffStudio.Core.DifferenceType.Unchanged,
+                    DifferenceType.Unchanged,
                     line.DifferenceType);
                 Assert.AreEqual(expectedLines[index], line.OriginalText);
                 Assert.AreEqual(expectedLines[index], line.NewText);
@@ -281,24 +281,24 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void MissingFinalNewlineIsModified()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string originalText = "First line\n";
             string newText = "First line";
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(originalText, newText);
 
             Assert.IsFalse(results.AreIdentical);
             Assert.AreEqual(1, results.DifferenceCount);
             Assert.AreEqual(1, results.LineDifferences.Count);
 
-            CodeDiffStudio.Core.LineDifference line =
+            LineDifference line =
                 results.LineDifferences[0];
 
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Modified,
+                DifferenceType.Modified,
                 line.DifferenceType);
             Assert.AreEqual("First line\n", line.OriginalText);
             Assert.AreEqual("First line", line.NewText);
@@ -310,24 +310,24 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void RemovedMiddleLinePreservesFollowingMatch()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = { "First", "Removed", "Last" };
             string[] newLines = { "First", "Last" };
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.Compare(originalLines, newLines);
 
             Assert.AreEqual(1, results.DifferenceCount);
             Assert.AreEqual(3, results.LineDifferences.Count);
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Removed,
+                DifferenceType.Removed,
                 results.LineDifferences[1].DifferenceType);
             Assert.AreEqual("Removed", results.LineDifferences[1].OriginalText);
             Assert.IsNull(results.LineDifferences[1].NewText);
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Unchanged,
+                DifferenceType.Unchanged,
                 results.LineDifferences[2].DifferenceType);
             Assert.AreEqual(3, results.LineDifferences[2].OriginalLineNumber);
             Assert.AreEqual(2, results.LineDifferences[2].NewLineNumber);

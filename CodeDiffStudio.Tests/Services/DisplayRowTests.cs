@@ -32,10 +32,10 @@ namespace CodeDiffStudio.Tests
             int[] originalLines,
             int[] newLines)
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(originalText, newText);
 
             Assert.AreEqual(originalLines.Length, results.DisplayRows.Count);

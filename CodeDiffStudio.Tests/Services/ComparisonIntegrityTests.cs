@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace CodeDiffStudio.Tests
 {
     /// <summary>
@@ -33,8 +35,8 @@ namespace CodeDiffStudio.Tests
                 Path.GetTempPath(),
                 $"{Guid.NewGuid():N}.txt");
 
-            System.Text.Encoding encoding =
-                new System.Text.UTF8Encoding(false);
+            Encoding encoding =
+                new UTF8Encoding(false);
 
             byte[] originalBytes = encoding.GetBytes(originalText);
             byte[] newBytes = encoding.GetBytes(newText);
@@ -44,19 +46,19 @@ namespace CodeDiffStudio.Tests
                 await File.WriteAllBytesAsync(originalPath, originalBytes);
                 await File.WriteAllBytesAsync(newPath, newBytes);
 
-                CodeDiffStudio.Core.ITextFileReader reader =
-                    new CodeDiffStudio.Core.TextFileReader();
+                ITextFileReader reader =
+                    new TextFileReader();
 
-                CodeDiffStudio.Core.FileSnapshot originalSnapshot =
+                FileSnapshot originalSnapshot =
                     await reader.ReadAsync(originalPath);
 
-                CodeDiffStudio.Core.FileSnapshot newSnapshot =
+                FileSnapshot newSnapshot =
                     await reader.ReadAsync(newPath);
 
-                CodeDiffStudio.Core.IFileComparer comparer =
-                    new CodeDiffStudio.Core.FileComparer();
+                IFileComparer comparer =
+                    new FileComparer();
 
-                CodeDiffStudio.Core.ComparisonResults results =
+                ComparisonResults results =
                     comparer.CompareText(
                         originalSnapshot.Text,
                         newSnapshot.Text);

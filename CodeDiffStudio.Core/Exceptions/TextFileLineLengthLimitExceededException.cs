@@ -5,7 +5,7 @@ namespace CodeDiffStudio.Core
     /// <summary>
     /// Indicates that a decoded line exceeds the supported length.
     /// </summary>
-    public sealed class TextFileLineLengthLimitExceededException : System.IO.IOException
+    public sealed class TextFileLineLengthLimitExceededException : IOException
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="TextFileLineLengthLimitExceededException" /> class.
