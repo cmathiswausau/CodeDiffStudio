@@ -12,9 +12,9 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void EmptyComparisonHasNoDifferences()
         {
-            CodeDiffStudio.Core.ComparisonResults results =
-                new CodeDiffStudio.Core.ComparisonResults(
-                    Array.Empty<CodeDiffStudio.Core.LineDifference>());
+            ComparisonResults results =
+                new ComparisonResults(
+                    Array.Empty<LineDifference>());
 
             Assert.IsTrue(results.AreIdentical);
             Assert.AreEqual(0, results.DifferenceCount);
@@ -26,13 +26,13 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void MixedLinesCountOnlyDifferences()
         {
-            CodeDiffStudio.Core.ComparisonResults results =
-                new CodeDiffStudio.Core.ComparisonResults(new[]
+            ComparisonResults results =
+                new ComparisonResults(new[]
                 {
-                    CreateLine(CodeDiffStudio.Core.DifferenceType.Unchanged),
-                    CreateLine(CodeDiffStudio.Core.DifferenceType.Added),
-                    CreateLine(CodeDiffStudio.Core.DifferenceType.Removed),
-                    CreateLine(CodeDiffStudio.Core.DifferenceType.Modified),
+                    CreateLine(DifferenceType.Unchanged),
+                    CreateLine(DifferenceType.Added),
+                    CreateLine(DifferenceType.Removed),
+                    CreateLine(DifferenceType.Modified),
                 });
 
             Assert.IsFalse(results.AreIdentical);
@@ -45,11 +45,11 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void UnchangedLinesHaveNoDifferences()
         {
-            CodeDiffStudio.Core.LineDifference line =
-                CreateLine(CodeDiffStudio.Core.DifferenceType.Unchanged);
+            LineDifference line =
+                CreateLine(DifferenceType.Unchanged);
 
-            CodeDiffStudio.Core.ComparisonResults results =
-                new CodeDiffStudio.Core.ComparisonResults(new[] { line, line });
+            ComparisonResults results =
+                new ComparisonResults(new[] { line, line });
 
             Assert.IsTrue(results.AreIdentical);
             Assert.AreEqual(0, results.DifferenceCount);
@@ -60,10 +60,10 @@ namespace CodeDiffStudio.Tests
         /// </summary>
         /// <param name="differenceType">The type of difference.</param>
         /// <returns>The new line difference.</returns>
-        private static CodeDiffStudio.Core.LineDifference CreateLine(
-            CodeDiffStudio.Core.DifferenceType differenceType)
+        private static LineDifference CreateLine(
+            DifferenceType differenceType)
         {
-            return new CodeDiffStudio.Core.LineDifference(differenceType, 0, null, 0, null);
+            return new LineDifference(differenceType, 0, null, 0, null);
         }
     }
 }

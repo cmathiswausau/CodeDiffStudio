@@ -1,6 +1,9 @@
+using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using CodeDiffStudio.Core;
 using CodeDiffStudio.Rendering;
 
 namespace CodeDiffStudio
@@ -13,7 +16,7 @@ namespace CodeDiffStudio
         /// <summary>
         /// Compares the loaded file text.
         /// </summary>
-        private readonly CodeDiffStudio.Core.IFileComparer fileComparer;
+        private readonly IFileComparer fileComparer;
 
         /// <summary>
         /// Draws difference backgrounds in the left editor.
@@ -30,7 +33,7 @@ namespace CodeDiffStudio
         /// <summary>
         /// Reads the selected text files.
         /// </summary>
-        private readonly CodeDiffStudio.Core.ITextFileReader textFileReader;
+        private readonly ITextFileReader textFileReader;
 
         /// <summary>
         /// Tracks the selected block. A value of -1 means no block is selected.
@@ -40,8 +43,8 @@ namespace CodeDiffStudio
         /// <summary>
         /// Contains the ordered blocks from the most recent successful comparison.
         /// </summary>
-        private IReadOnlyList<CodeDiffStudio.Core.DifferenceBlock> differenceBlocks =
-            Array.Empty<CodeDiffStudio.Core.DifferenceBlock>();
+        private IReadOnlyList<DifferenceBlock> differenceBlocks =
+            Array.Empty<DifferenceBlock>();
 
         /// <summary>
         /// Allows the current file operation to be cancelled.
@@ -61,20 +64,20 @@ namespace CodeDiffStudio
         /// <summary>
         /// Contains the successfully loaded left file.
         /// </summary>
-        private CodeDiffStudio.Core.FileSnapshot? leftSnapshot;
+        private FileSnapshot? leftSnapshot;
 
         /// <summary>
         /// Contains the successfully loaded right file.
         /// </summary>
-        private CodeDiffStudio.Core.FileSnapshot? rightSnapshot;
+        private FileSnapshot? rightSnapshot;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MainWindow" /> class.
         /// </summary>
         public MainWindow()
             : this(
-                new CodeDiffStudio.Core.TextFileReader(),
-                new CodeDiffStudio.Core.FileComparer())
+                new TextFileReader(),
+                new FileComparer())
         {
         }
 
@@ -85,8 +88,8 @@ namespace CodeDiffStudio
         /// <param name="textFileReader">The reader used to load text files.</param>
         /// <param name="fileComparer">The service used to compare text.</param>
         public MainWindow(
-            CodeDiffStudio.Core.ITextFileReader textFileReader,
-            CodeDiffStudio.Core.IFileComparer fileComparer)
+            ITextFileReader textFileReader,
+            IFileComparer fileComparer)
         {
             ArgumentNullException.ThrowIfNull(textFileReader);
             ArgumentNullException.ThrowIfNull(fileComparer);
@@ -109,7 +112,7 @@ namespace CodeDiffStudio
         /// </summary>
         /// <param name="results">The completed comparison results.</param>
         private void DisplayComparisonResults(
-            CodeDiffStudio.Core.ComparisonResults results)
+            ComparisonResults results)
         {
             this.leftBackgroundRenderer.SelectedBlock = null;
             this.rightBackgroundRenderer.SelectedBlock = null;
@@ -191,7 +194,7 @@ namespace CodeDiffStudio
                     (this.currentDifferenceIndex + direction + blockCount) % blockCount;
             }
 
-            CodeDiffStudio.Core.DifferenceBlock block =
+            DifferenceBlock block =
                 this.differenceBlocks[this.currentDifferenceIndex];
 
             this.LeftFileContents.ScrollToLine(
@@ -261,15 +264,15 @@ namespace CodeDiffStudio
 
             try
             {
-                CodeDiffStudio.Core.FileSnapshot snapshot =
+                FileSnapshot snapshot =
                     await this.textFileReader.ReadAsync(picker.FileName, token);
 
-                CodeDiffStudio.Core.FileSnapshot? proposedLeft =
+                FileSnapshot? proposedLeft =
                     paneSelection == PaneSelection.Left ? snapshot : this.leftSnapshot;
-                CodeDiffStudio.Core.FileSnapshot? proposedRight =
+                FileSnapshot? proposedRight =
                     paneSelection == PaneSelection.Right ? snapshot : this.rightSnapshot;
 
-                CodeDiffStudio.Core.ComparisonResults? results = null;
+                ComparisonResults? results = null;
                 if (proposedLeft is not null && proposedRight is not null)
                 {
                     results = await Task.Run(
@@ -285,7 +288,7 @@ namespace CodeDiffStudio
 
                 bool isLeftPane = paneSelection == PaneSelection.Left;
                 string side = isLeftPane ? "Left" : "Right";
-                fileName.Text = $"{side} · {System.IO.Path.GetFileName(snapshot.FilePath)}";
+                fileName.Text = $"{side} · {Path.GetFileName(snapshot.FilePath)}";
 
                 TextBox pathBox = isLeftPane ? this.LeftFilePath : this.RightFilePath;
                 pathBox.Tag = snapshot.FilePath;
@@ -306,7 +309,7 @@ namespace CodeDiffStudio
                     ? "Open cancelled."
                     : $"Open cancelled. Showing previous comparison. {this.lastComparisonSummary}";
             }
-            catch (CodeDiffStudio.Core.ComparisonLimitExceededException ex)
+            catch (ComparisonLimitExceededException ex)
             {
                 this.ShowFileError(
                     picker.FileName,
@@ -314,17 +317,17 @@ namespace CodeDiffStudio
                     ex.Message);
             }
             catch (System.Exception ex) when (
-                ex is System.IO.IOException or System.UnauthorizedAccessException or
-                System.Text.DecoderFallbackException)
+                ex is IOException or System.UnauthorizedAccessException or
+                DecoderFallbackException)
             {
                 this.ShowFileError(
                     picker.FileName,
                     "open the file",
                     ex switch
                     {
-                        CodeDiffStudio.Core.TextFileSizeLimitExceededException or
-                        CodeDiffStudio.Core.TextFileLineLengthLimitExceededException => ex.Message,
-                        System.Text.DecoderFallbackException =>
+                        TextFileSizeLimitExceededException or
+                        TextFileLineLengthLimitExceededException => ex.Message,
+                        DecoderFallbackException =>
                             "The file contains invalid text for its encoding. Save it as valid UTF-8 in a text editor, or choose another file.",
                         System.UnauthorizedAccessException => "Access was denied. Choose another file.",
                         _ => "Try opening the file again or choose another file.",
@@ -395,8 +398,8 @@ namespace CodeDiffStudio
         private async Task RefreshFilesAsync()
         {
             if (this.isFileOperationRunning ||
-                this.leftSnapshot is not CodeDiffStudio.Core.FileSnapshot leftFile ||
-                this.rightSnapshot is not CodeDiffStudio.Core.FileSnapshot rightFile)
+                this.leftSnapshot is not FileSnapshot leftFile ||
+                this.rightSnapshot is not FileSnapshot rightFile)
             {
                 return;
             }
@@ -410,14 +413,14 @@ namespace CodeDiffStudio
             string pathBeingRead = leftFile.FilePath;
             try
             {
-                CodeDiffStudio.Core.FileSnapshot newLeftSnapshot =
+                FileSnapshot newLeftSnapshot =
                     await this.textFileReader.ReadAsync(leftFile.FilePath, token);
 
                 pathBeingRead = rightFile.FilePath;
-                CodeDiffStudio.Core.FileSnapshot newRightSnapshot =
+                FileSnapshot newRightSnapshot =
                     await this.textFileReader.ReadAsync(rightFile.FilePath, token);
 
-                CodeDiffStudio.Core.ComparisonResults results = await Task.Run(
+                ComparisonResults results = await Task.Run(
                     () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
                     token);
 
@@ -435,7 +438,7 @@ namespace CodeDiffStudio
                 this.ComparisonStatus.Text =
                     $"Refresh cancelled. Showing previous comparison. {this.lastComparisonSummary}";
             }
-            catch (CodeDiffStudio.Core.ComparisonLimitExceededException ex)
+            catch (ComparisonLimitExceededException ex)
             {
                 this.ShowFileError(
                     $"{leftFile.FilePath}\n{rightFile.FilePath}",
@@ -443,14 +446,14 @@ namespace CodeDiffStudio
                     ex.Message);
             }
             catch (System.Exception ex) when (
-                ex is System.IO.IOException or System.UnauthorizedAccessException or
-                System.Text.DecoderFallbackException)
+                ex is IOException or System.UnauthorizedAccessException or
+                DecoderFallbackException)
             {
                 string recoveryInstruction = ex switch
                 {
-                    CodeDiffStudio.Core.TextFileSizeLimitExceededException or
-                    CodeDiffStudio.Core.TextFileLineLengthLimitExceededException => ex.Message,
-                    System.Text.DecoderFallbackException =>
+                    TextFileSizeLimitExceededException or
+                    TextFileLineLengthLimitExceededException => ex.Message,
+                    DecoderFallbackException =>
                         "The file contains invalid text for its encoding. Save it as valid UTF-8 in a text editor and press F5, or choose a replacement file.",
                     System.UnauthorizedAccessException => "Access was denied. Restore access and press F5, or choose a replacement file.",
                     _ => "Press F5 to retry or choose a replacement file.",
@@ -499,7 +502,7 @@ namespace CodeDiffStudio
         /// <param name="snapshot">The file to show, or <see langword="null" /> to empty the pane.</param>
         private void ShowFileInPane(
             PaneSelection paneSelection,
-            CodeDiffStudio.Core.FileSnapshot? snapshot)
+            FileSnapshot? snapshot)
         {
             bool isLeftPane = paneSelection == PaneSelection.Left;
             string side = isLeftPane ? "Left" : "Right";
@@ -518,7 +521,7 @@ namespace CodeDiffStudio
             }
 
             fileContents.Text = snapshot.Text;
-            fileName.Text = $"{side} · {System.IO.Path.GetFileName(snapshot.FilePath)}";
+            fileName.Text = $"{side} · {Path.GetFileName(snapshot.FilePath)}";
             pathBox.Tag = snapshot.FilePath;
             this.UpdateFilePathDisplay(pathBox);
         }
@@ -547,8 +550,8 @@ namespace CodeDiffStudio
                 return;
             }
 
-            CodeDiffStudio.Core.FileSnapshot? newLeftSnapshot = this.rightSnapshot;
-            CodeDiffStudio.Core.FileSnapshot? newRightSnapshot = this.leftSnapshot;
+            FileSnapshot? newLeftSnapshot = this.rightSnapshot;
+            FileSnapshot? newRightSnapshot = this.leftSnapshot;
 
             if (newLeftSnapshot is null || newRightSnapshot is null)
             {
@@ -571,7 +574,7 @@ namespace CodeDiffStudio
 
             try
             {
-                CodeDiffStudio.Core.ComparisonResults results = await Task.Run(
+                ComparisonResults results = await Task.Run(
                     () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
                     token);
 
@@ -589,7 +592,7 @@ namespace CodeDiffStudio
                 this.ComparisonStatus.Text =
                     $"Swap cancelled. Showing previous comparison. {this.lastComparisonSummary}";
             }
-            catch (CodeDiffStudio.Core.ComparisonLimitExceededException ex)
+            catch (ComparisonLimitExceededException ex)
             {
                 this.ShowFileError(
                     $"{newLeftSnapshot.FilePath}\n{newRightSnapshot.FilePath}",
@@ -616,26 +619,26 @@ namespace CodeDiffStudio
         /// </summary>
         /// <param name="results">The differences to highlight.</param>
         private void UpdateDifferenceBackgrounds(
-            CodeDiffStudio.Core.ComparisonResults results)
+            ComparisonResults results)
         {
             this.leftBackgroundRenderer.LineBackgrounds.Clear();
             this.rightBackgroundRenderer.LineBackgrounds.Clear();
 
-            foreach (CodeDiffStudio.Core.LineDifference line in results.LineDifferences)
+            foreach (LineDifference line in results.LineDifferences)
             {
                 switch (line.DifferenceType)
                 {
-                    case CodeDiffStudio.Core.DifferenceType.Added:
+                    case DifferenceType.Added:
                         this.rightBackgroundRenderer.LineBackgrounds[line.NewLineNumber] =
                             DifferenceBrushes.Added;
                         break;
 
-                    case CodeDiffStudio.Core.DifferenceType.Removed:
+                    case DifferenceType.Removed:
                         this.leftBackgroundRenderer.LineBackgrounds[line.OriginalLineNumber] =
                             DifferenceBrushes.Removed;
                         break;
 
-                    case CodeDiffStudio.Core.DifferenceType.Modified:
+                    case DifferenceType.Modified:
                         this.leftBackgroundRenderer.LineBackgrounds[line.OriginalLineNumber] =
                             DifferenceBrushes.Modified;
 
