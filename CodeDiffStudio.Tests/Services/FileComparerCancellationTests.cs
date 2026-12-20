@@ -17,8 +17,8 @@ namespace CodeDiffStudio.Tests
 
             cancellationSource.Cancel();
 
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = { "Original" };
             string[] newLines = { "Changed" };
@@ -41,8 +41,8 @@ namespace CodeDiffStudio.Tests
 
             cancellationSource.Cancel();
 
-            CodeDiffStudio.Core.IFileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            IFileComparer comparer =
+                new FileComparer();
 
             Assert.ThrowsExactly<OperationCanceledException>(
                 () => comparer.CompareText(
@@ -60,10 +60,10 @@ namespace CodeDiffStudio.Tests
             using CancellationTokenSource cancellationSource =
                 new CancellationTokenSource();
 
-            CodeDiffStudio.Core.IFileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            IFileComparer comparer =
+                new FileComparer();
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(
                     "First\r\nLast",
                     "First\nLast",
