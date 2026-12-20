@@ -1,7 +1,7 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for issue #82, after the menus and Swap work in issue #45. It does
+date for issue #78, after the menus and Swap work in issue #45. It does
 not mark the full v0.1 scope complete.
 
 ## Project boundaries
@@ -48,16 +48,20 @@ DecoderFallbackException.
 
 Open, Refresh, and Swap are file operations. Only one runs at a time:
 while one runs, Open, Refresh, Swap, and difference navigation are
-disabled. Each operation:
+disabled. All three run through `MainWindow.RunFileOperationAsync`, which:
 
 1. Creates a cancellation source. Escape requests cancellation.
-2. Reads any files it needs (Open and Refresh only), then compares on a
-   worker thread with Task.Run.
-3. Checks cancellation again, and only then replaces the snapshots,
-   pane contents, headers, paths, highlights, and status.
+2. Runs the operation's work, which reads any files it needs (Open and
+   Refresh only), compares on a worker thread with Task.Run, checks
+   cancellation again, and only then replaces the snapshots, pane
+   contents, headers, paths, highlights, and status.
+3. Reports cancellation, passes expected file and comparison errors back
+   to the operation to describe, and always clears the busy state.
 
 A cancelled or failed operation leaves the previous comparison on screen
-and reports the result in the status box.
+and reports the result in the status box. `Helpers/FileErrorMessages`
+chooses the recovery advice for Open and Refresh errors, and
+`Helpers/FilePathDisplay` shortens long paths in the pane headers.
 
 - Open replaces one pane's file. With only one file loaded, nothing is
   compared.
@@ -138,7 +142,6 @@ through the Windows CI workflow.
 - Character differences are computed but not yet highlighted in the UI.
 - Synchronized scrolling and aligned display (using DisplayRows) remain
   part of the interface work in issue #22.
-- Shared handling for Open, Refresh, and Swap is tracked in issue #78.
 - Failing CI on analyzer warnings is tracked in issue #80.
 
 ## Story ownership and verification plan
