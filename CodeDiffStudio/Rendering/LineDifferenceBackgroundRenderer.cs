@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Media;
 using ICSharpCode.AvalonEdit.Rendering;
 
@@ -58,8 +59,8 @@ namespace CodeDiffStudio.Rendering
                 }
 
                 double top = visualLine.VisualTop - textView.ScrollOffset.Y;
-                System.Windows.Rect backgroundRectangle =
-                    new System.Windows.Rect(0, top, textView.ActualWidth, visualLine.Height);
+                Rect backgroundRectangle =
+                    new Rect(0, top, textView.ActualWidth, visualLine.Height);
 
                 drawingContext.DrawRectangle(brush, null, backgroundRectangle);
             }

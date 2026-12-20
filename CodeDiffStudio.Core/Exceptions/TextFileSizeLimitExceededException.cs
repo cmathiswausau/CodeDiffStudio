@@ -3,7 +3,7 @@ namespace CodeDiffStudio.Core
     /// <summary>
     /// Indicates that a selected file exceeds the text reader's byte limit.
     /// </summary>
-    public sealed class TextFileSizeLimitExceededException : System.IO.IOException
+    public sealed class TextFileSizeLimitExceededException : IOException
     {
         /// <summary>
         /// Initializes a new instance of the <see cref="TextFileSizeLimitExceededException" /> class.

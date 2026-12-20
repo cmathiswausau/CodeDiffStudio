@@ -26,10 +26,10 @@ namespace CodeDiffStudio.Tests
             int expectedLines,
             int expectedBlocks)
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(originalText, newText);
 
             Assert.AreEqual(expectedLines, results.DifferenceCount);
@@ -44,40 +44,40 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void RepeatedLinesProduceDeterministicResults()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string originalText = "A\nB\nA\n";
             string newText = "A\nA\nB\n";
 
             for (int attempt = 0; attempt < 5; attempt++)
             {
-                CodeDiffStudio.Core.ComparisonResults results =
+                ComparisonResults results =
                     comparer.CompareText(originalText, newText);
 
                 Assert.AreEqual(2, results.DifferenceCount);
                 Assert.AreEqual(2, results.DifferenceBlocks.Count);
                 Assert.AreEqual(4, results.LineDifferences.Count);
 
-                CodeDiffStudio.Core.LineDifference removed =
+                LineDifference removed =
                     results.LineDifferences[1];
 
                 Assert.AreEqual(
-                    CodeDiffStudio.Core.DifferenceType.Removed,
+                    DifferenceType.Removed,
                     removed.DifferenceType);
                 Assert.AreEqual(2, removed.OriginalLineNumber);
                 Assert.AreEqual("B\n", removed.OriginalText);
 
-                CodeDiffStudio.Core.LineDifference added =
+                LineDifference added =
                     results.LineDifferences[3];
 
                 Assert.AreEqual(
-                    CodeDiffStudio.Core.DifferenceType.Added,
+                    DifferenceType.Added,
                     added.DifferenceType);
                 Assert.AreEqual(3, added.NewLineNumber);
                 Assert.AreEqual("B\n", added.NewText);
 
-                CodeDiffStudio.Core.DifferenceBlock first =
+                DifferenceBlock first =
                     results.DifferenceBlocks[0];
 
                 Assert.AreEqual(1, first.OriginalStartIndex);
@@ -85,7 +85,7 @@ namespace CodeDiffStudio.Tests
                 Assert.AreEqual(1, first.NewStartIndex);
                 Assert.AreEqual(0, first.NewLineCount);
 
-                CodeDiffStudio.Core.DifferenceBlock second =
+                DifferenceBlock second =
                     results.DifferenceBlocks[1];
 
                 Assert.AreEqual(3, second.OriginalStartIndex);
