@@ -5,14 +5,58 @@
     xmlns:avalonEdit="http://icsharpcode.net/sharpdevelop/avalonedit"
     PreviewKeyDown="MainWindow_PreviewKeyDown"
     Title="CodeDiff Studio"
+    Background="{DynamicResource PageBrush}"
+    Foreground="{DynamicResource TextBrush}"
+    FontFamily="{DynamicResource UiFont}"
     MinWidth="640"
     MinHeight="360"
     Height="450"
     Width="800">
     <Window.Resources>
-        <SolidColorBrush
-            x:Key="EditorBorderBrush"
-            Color="#B0B0B0" />
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary
+                    Source="/CodeDiffStudio;component/Themes/DesignSystem.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Style
+                x:Key="FileNameStyle"
+                TargetType="TextBlock">
+                <Setter
+                    Property="Foreground"
+                    Value="{StaticResource NavyBrush}" />
+                <Setter
+                    Property="FontWeight"
+                    Value="Bold" />
+                <Setter
+                    Property="VerticalAlignment"
+                    Value="Center" />
+            </Style>
+            <Style
+                x:Key="DiffPaneStyle"
+                TargetType="avalonEdit:TextEditor">
+                <Setter
+                    Property="Background"
+                    Value="{StaticResource SurfaceBrush}" />
+                <Setter
+                    Property="Foreground"
+                    Value="{StaticResource InkBrush}" />
+                <Setter
+                    Property="BorderBrush"
+                    Value="{StaticResource BorderBrush}" />
+                <Setter
+                    Property="BorderThickness"
+                    Value="1" />
+                <Setter
+                    Property="LineNumbersForeground"
+                    Value="{StaticResource SlateBrush}" />
+                <Setter
+                    Property="FontFamily"
+                    Value="{StaticResource CodeFont}" />
+                <Setter
+                    Property="FontSize"
+                    Value="14" />
+            </Style>
+        </ResourceDictionary>
     </Window.Resources>
     <Grid
         Margin="12">
@@ -68,6 +112,7 @@
             <TextBlock
                 x:Name="LeftFileName"
                 Height="22"
+                Style="{StaticResource FileNameStyle}"
                 Text="Left · No file selected"
                 TextTrimming="CharacterEllipsis" />
             <DockPanel
@@ -127,6 +172,7 @@
             <TextBlock
                 x:Name="RightFileName"
                 Height="22"
+                Style="{StaticResource FileNameStyle}"
                 Text="Right · No file selected"
                 TextTrimming="CharacterEllipsis" />
             <DockPanel
@@ -156,28 +202,22 @@
         <avalonEdit:TextEditor
             x:Name="LeftFileContents"
             Grid.Row="2"
-            BorderBrush="{StaticResource EditorBorderBrush}"
-            BorderThickness="1"
+            Style="{StaticResource DiffPaneStyle}"
             AutomationProperties.Name="Left file contents"
             IsReadOnly="True"
             ShowLineNumbers="True"
-            FontFamily="Consolas"
-            FontSize="14"
             WordWrap="False"
             HorizontalScrollBarVisibility="Auto"
             VerticalScrollBarVisibility="Auto" />
         <avalonEdit:TextEditor
             x:Name="RightFileContents"
             Grid.Row="2"
-            BorderBrush="{StaticResource EditorBorderBrush}"
-            BorderThickness="1"
+            Style="{StaticResource DiffPaneStyle}"
             Grid.Column="2"
             Margin="8,0,0,0"
             AutomationProperties.Name="Right file contents"
             IsReadOnly="True"
             ShowLineNumbers="True"
-            FontFamily="Consolas"
-            FontSize="14"
             WordWrap="False"
             HorizontalScrollBarVisibility="Auto"
             VerticalScrollBarVisibility="Auto" />
@@ -217,7 +257,10 @@
             Grid.Row="4"
             Grid.ColumnSpan="3"
             Margin="0,8,0,0"
-            Padding="4"
+            Padding="6,4"
+            BorderBrush="{StaticResource SlateBrush}"
+            BorderThickness="4,1,1,1"
+            VerticalContentAlignment="Top"
             MaxHeight="96"
             IsReadOnly="True"
             IsReadOnlyCaretVisible="True"

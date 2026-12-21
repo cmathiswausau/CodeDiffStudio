@@ -67,6 +67,11 @@ and reports the result in the status box. `Helpers/FileErrorMessages`
 chooses the recovery advice for Open and Refresh errors, and
 `Helpers/FilePathDisplay` shortens long paths in the pane headers.
 
+`Themes/DesignSystem.xaml` holds the window's colors, fonts and control
+styles from the CodeDiff Studio design system. `MainWindow` merges it into
+its own resources, so the window and the UI tests get the same styles.
+Difference highlight colors stay in `Rendering/DifferenceBrushes`.
+
 - Open replaces one pane's file. With only one file loaded, nothing is
   compared.
 - Refresh reloads both files from disk and compares them again.

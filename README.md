@@ -4,9 +4,9 @@ CodeDiffStudio is a Windows desktop application for comparing two text files sid
 
 ## Comparison preview
 
-![CodeDiffStudio comparing before.txt and after.txt in two panes, with four line differences highlighted](docs/images/comparison-preview.jpg)
+![CodeDiffStudio comparing before.txt and after.txt in two panes, with changed, removed and added lines highlighted](docs/images/comparison-preview.jpg)
 
-The development build shows changed lines in yellow, a removed line in pink on the left, and an added line in green on the right. This example compares two sample configuration files.
+Development preview: the window uses the CodeDiff Studio design system colors (navy and slate controls on a light gray background). Changed lines are yellow, a removed line is pink on the left, and an added line is green on the right. This example compares two sample configuration files.
 
 ## Run locally
 
