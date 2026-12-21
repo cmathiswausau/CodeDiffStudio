@@ -1,8 +1,9 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for issue #81 (first WPF tests), after the menus and Swap work in
-issue #45. It does not mark the full v0.1 scope complete.
+date for issue #81 (WPF tests for Swap, Refresh, navigation and
+errors), after the menus and Swap work in issue #45. It does not mark
+the full v0.1 scope complete.
 
 ## Project boundaries
 
@@ -145,14 +146,23 @@ converted into ordinary file-access messages.
   in a new window.
 - MainWindowSwapTests (UiTests): Swap with no files, one file, two files,
   a selected difference and a load in progress; source files unchanged.
+- MainWindowNavigationTests (UiTests): Next and Previous selection,
+  wrapping, the position text, and disabled navigation without a
+  comparison or with identical files.
+- MainWindowRefreshTests (UiTests): when Refresh is available, reloading
+  changed files, and keeping the previous comparison when a file is
+  missing.
+- MainWindowErrorTests (UiTests): missing, invalid-text, oversized and
+  too-many-lines files show an error naming the file, the previous
+  comparison stays visible, and a valid retry clears the error.
 
 UI tests run one at a time and never show the window on screen. Tests
 load files through the internal `LoadFileAsync` (the part of Open after
 the picker), and asynchronous tests run inside `UiTest.Run`, which keeps
-the WPF dispatcher working until the test finishes. Refresh and
-navigation tests are being added under issue #81; until then those
-behaviors are verified by hand. Builds and both test projects run
-through the Windows CI workflow.
+the WPF dispatcher working until the test finishes. Keyboard shortcuts
+(F5, F7, Esc), the file picker and on-screen layout are still checked
+by hand. Builds and both test projects run through the Windows CI
+workflow.
 
 ## Remaining work
 
