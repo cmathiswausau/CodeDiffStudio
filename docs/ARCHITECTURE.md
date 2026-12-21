@@ -138,10 +138,15 @@ converted into ordinary file-access messages.
 - ComparisonResultsTests: result summary behavior.
 - MainWindowStartupTests (UiTests): command availability and empty panes
   in a new window.
+- MainWindowSwapTests (UiTests): Swap with no files, one file, two files,
+  a selected difference and a load in progress; source files unchanged.
 
-UI tests run one at a time and never show the window on screen. Swap,
-Refresh and navigation tests are being added under issue #81; until then
-those behaviors are verified by hand. Builds and both test projects run
+UI tests run one at a time and never show the window on screen. Tests
+load files through the internal `LoadFileAsync` (the part of Open after
+the picker), and asynchronous tests run inside `UiTest.Run`, which keeps
+the WPF dispatcher working until the test finishes. Refresh and
+navigation tests are being added under issue #81; until then those
+behaviors are verified by hand. Builds and both test projects run
 through the Windows CI workflow.
 
 ## Remaining work
