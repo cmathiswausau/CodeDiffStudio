@@ -14,4 +14,8 @@
     <ProjectReference Include="..\CodeDiffStudio.Core\CodeDiffStudio.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="CodeDiffStudio.UiTests" />
+  </ItemGroup>
+
 </Project>

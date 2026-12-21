@@ -1,8 +1,8 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for issue #78, after the menus and Swap work in issue #45. It does
-not mark the full v0.1 scope complete.
+date for issue #81 (first WPF tests), after the menus and Swap work in
+issue #45. It does not mark the full v0.1 scope complete.
 
 ## Project boundaries
 
@@ -11,12 +11,16 @@ not mark the full v0.1 scope complete.
 - CodeDiffStudio.Core: comparison contracts, models, limits, and services.
   Has no dependency on WPF.
 - CodeDiffStudio.Tests: automated tests for Core behavior.
+- CodeDiffStudio.UiTests: automated tests that create the real MainWindow
+  on an STA thread. Can see the app's internal members through
+  `InternalsVisibleTo`.
 
 Dependency direction:
 
 - WPF -> Core
 - Tests -> Core
-- Core does not reference WPF or Tests.
+- UiTests -> WPF (and Core through it)
+- Core does not reference WPF or either test project.
 
 Shared build settings (nullable, implicit usings, StyleCop) live in
 `Directory.Build.props`. Package versions live in
@@ -132,9 +136,12 @@ converted into ordinary file-access messages.
 - ComparisonIntegrityTests: source files are unchanged by loading and
   comparing.
 - ComparisonResultsTests: result summary behavior.
+- MainWindowStartupTests (UiTests): command availability and empty panes
+  in a new window.
 
-WPF interaction and visual behavior are verified by hand. Automated WPF
-tests are planned in issue #81. Builds and automated tests also run
+UI tests run one at a time and never show the window on screen. Swap,
+Refresh and navigation tests are being added under issue #81; until then
+those behaviors are verified by hand. Builds and both test projects run
 through the Windows CI workflow.
 
 ## Remaining work
@@ -142,7 +149,6 @@ through the Windows CI workflow.
 - Character differences are computed but not yet highlighted in the UI.
 - Synchronized scrolling and aligned display (using DisplayRows) remain
   part of the interface work in issue #22.
-- Failing CI on analyzer warnings is tracked in issue #80.
 
 ## Story ownership and verification plan
 
