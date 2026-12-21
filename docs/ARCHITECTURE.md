@@ -1,9 +1,9 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for issue #81 (WPF tests for Swap, Refresh, navigation and
-errors), after the menus and Swap work in issue #45. It does not mark
-the full v0.1 scope complete.
+date for issue #14 (pane focus, the active-pane indicator and pane
+tests), after the WPF tests in issue #81. It does not mark the full v0.1
+scope complete.
 
 ## Project boundaries
 
@@ -72,6 +72,16 @@ chooses the recovery advice for Open and Refresh errors, and
 styles from the CodeDiff Studio design system. `MainWindow` merges it into
 its own resources, so the window and the UI tests get the same styles.
 Difference highlight colors stay in `Rendering/DifferenceBrushes`.
+
+The editor panes are read-only. Inside a pane, Tab is AvalonEdit's
+indent key, so it does not move focus; Ctrl+Tab and Ctrl+Shift+Tab leave
+the pane. The editor controls themselves are not tab stops, so focus goes
+straight to their text areas and backward navigation does not bounce
+back in. While a pane has keyboard focus, its border is thicker, its file
+label is underlined, and a hint next to the difference buttons names the
+keys that leave the pane. These are XAML triggers in `MainWindow.xaml`.
+Tab and Ctrl+Tab skip the menu bar; Alt, F10 and the menu access keys
+open it.
 
 - Open replaces one pane's file. With only one file loaded, nothing is
   compared.
@@ -155,14 +165,21 @@ converted into ordinary file-access messages.
 - MainWindowErrorTests (UiTests): missing, invalid-text, oversized and
   too-many-lines files show an error naming the file, the previous
   comparison stays visible, and a valid retry clears the error.
+- MainWindowPaneTests (UiTests): the active-pane indicator and hint,
+  keyboard navigation out of each pane and past the menu bar, rejected
+  editing, and exact
+  display of empty, unequal-length, long-line and Unicode files.
 
-UI tests run one at a time and never show the window on screen. Tests
+UI tests run one at a time. Most never show the window; the focus tests
+in MainWindowPaneTests show it off-screen because keyboard focus needs a
+shown window, and they move focus directly rather than sending key
+presses. Tests
 load files through the internal `LoadFileAsync` (the part of Open after
 the picker), and asynchronous tests run inside `UiTest.Run`, which keeps
 the WPF dispatcher working until the test finishes. Keyboard shortcuts
-(F5, F7, Esc), the file picker and on-screen layout are still checked
-by hand. Builds and both test projects run through the Windows CI
-workflow.
+(F5, F7, Esc, Ctrl+Tab, Ctrl+Shift+Tab), paste, drag-and-drop, the file
+picker, resizing and on-screen layout are still checked by hand. Builds
+and both test projects run through the Windows CI workflow.
 
 ## Remaining work
 

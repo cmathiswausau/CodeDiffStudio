@@ -30,6 +30,16 @@
                 <Setter
                     Property="VerticalAlignment"
                     Value="Center" />
+                <!-- Tag is bound to the pane's focus state; underline the label of the active pane. -->
+                <Style.Triggers>
+                    <DataTrigger
+                        Binding="{Binding Tag, RelativeSource={RelativeSource Self}}"
+                        Value="True">
+                        <Setter
+                            Property="TextDecorations"
+                            Value="Underline" />
+                    </DataTrigger>
+                </Style.Triggers>
             </Style>
             <Style
                 x:Key="DiffPaneStyle"
@@ -55,6 +65,23 @@
                 <Setter
                     Property="FontSize"
                     Value="14" />
+                <!-- Focus goes straight to the text area, so Ctrl+Shift+Tab does not bounce back into the pane. -->
+                <Setter
+                    Property="IsTabStop"
+                    Value="False" />
+                <!-- The active pane gets a thicker slate border. -->
+                <Style.Triggers>
+                    <Trigger
+                        Property="IsKeyboardFocusWithin"
+                        Value="True">
+                        <Setter
+                            Property="BorderBrush"
+                            Value="{StaticResource SlateBrush}" />
+                        <Setter
+                            Property="BorderThickness"
+                            Value="2" />
+                    </Trigger>
+                </Style.Triggers>
             </Style>
         </ResourceDictionary>
     </Window.Resources>
@@ -80,9 +107,13 @@
             <ColumnDefinition
                 Width="*" />
         </Grid.ColumnDefinitions>
+        <!-- Tab and Ctrl+Tab skip the menu bar; Alt, F10 and the access keys open it, as in Notepad and Visual Studio. -->
         <Menu
+            x:Name="MainMenu"
             Grid.Row="0"
-            Grid.ColumnSpan="3">
+            Grid.ColumnSpan="3"
+            KeyboardNavigation.TabNavigation="None"
+            KeyboardNavigation.ControlTabNavigation="None">
             <MenuItem Header="_File">
                 <MenuItem
                     x:Name="OpenLeftMenuItem"
@@ -113,6 +144,7 @@
                 x:Name="LeftFileName"
                 Height="22"
                 Style="{StaticResource FileNameStyle}"
+                Tag="{Binding IsKeyboardFocusWithin, ElementName=LeftFileContents}"
                 Text="Left · No file selected"
                 TextTrimming="CharacterEllipsis" />
             <DockPanel
@@ -173,6 +205,7 @@
                 x:Name="RightFileName"
                 Height="22"
                 Style="{StaticResource FileNameStyle}"
+                Tag="{Binding IsKeyboardFocusWithin, ElementName=RightFileContents}"
                 Text="Right · No file selected"
                 TextTrimming="CharacterEllipsis" />
             <DockPanel
@@ -251,6 +284,38 @@
                 AutomationProperties.Name="Next difference"
                 Click="NextDifference_Click"
                 IsEnabled="False" />
+            <!-- Shown only while a pane has keyboard focus. Tab stays inside the pane. -->
+            <TextBlock
+                x:Name="PaneKeyboardHint"
+                Margin="16,0,0,0"
+                VerticalAlignment="Center"
+                Foreground="{StaticResource SlateBrush}"
+                Text="Ctrl+Tab / Ctrl+Shift+Tab: leave the pane">
+                <TextBlock.Style>
+                    <Style
+                        TargetType="TextBlock">
+                        <Setter
+                            Property="Visibility"
+                            Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger
+                                Binding="{Binding IsKeyboardFocusWithin, ElementName=LeftFileContents}"
+                                Value="True">
+                                <Setter
+                                    Property="Visibility"
+                                    Value="Visible" />
+                            </DataTrigger>
+                            <DataTrigger
+                                Binding="{Binding IsKeyboardFocusWithin, ElementName=RightFileContents}"
+                                Value="True">
+                                <Setter
+                                    Property="Visibility"
+                                    Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
         </StackPanel>
         <TextBox
             x:Name="ComparisonStatus"
