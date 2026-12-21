@@ -79,6 +79,8 @@ Reference the issue, explain changes and test evidence, and avoid unrelated modi
 ## CI plan
 On pull requests targeting dev, test, and main: restore, build, run tests and static analysis. Also run after pushes to test and main to validate promotions. Superseded runs of the same workflow/ref are cancelled. Skip post-merge pushes to dev to reduce duplicate compute use. Add Windows packaging in later releases.
 
+Release builds (what CI runs) treat all compiler and StyleCop warnings as errors, including missing XML doc comments, so a warning fails the PR check. Debug builds in Visual Studio still show them as warnings. Fix the warning rather than suppressing it; if a rule truly doesn't fit, change its severity in `.editorconfig` and explain why in the PR.
+
 ## Cost controls and review
 
 Use only free features or existing paid-plan allowances. Do not enable new subscriptions, paid trials that renew, additional metered spending, larger paid runners, or paid AI reviewers. Keep account hard-stop budgets at $0 for additional spending; stop work if included limits block execution.
