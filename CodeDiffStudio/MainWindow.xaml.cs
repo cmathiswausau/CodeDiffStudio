@@ -108,10 +108,123 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Loads a file into the pane and shows it after any comparison succeeds. Open uses this
+        /// after the picker closes, and tests call it directly with a path.
+        /// </summary>
+        /// <param name="paneSelection">The pane that receives the file.</param>
+        /// <param name="filePath">The full path of the file to load.</param>
+        /// <returns>A task that completes when the load finishes.</returns>
+        internal async Task LoadFileAsync(
+            PaneSelection paneSelection,
+            string filePath)
+        {
+            if (this.isFileOperationRunning)
+            {
+                return;
+            }
+
+            await this.RunFileOperationAsync(
+                "Open",
+                async token =>
+                {
+                    FileSnapshot snapshot =
+                        await this.textFileReader.ReadAsync(filePath, token);
+
+                    FileSnapshot? proposedLeft =
+                        paneSelection == PaneSelection.Left ? snapshot : this.leftSnapshot;
+                    FileSnapshot? proposedRight =
+                        paneSelection == PaneSelection.Right ? snapshot : this.rightSnapshot;
+
+                    ComparisonResults? results = null;
+                    if (proposedLeft is not null && proposedRight is not null)
+                    {
+                        results = await Task.Run(
+                            () => this.fileComparer.CompareText(proposedLeft.Text, proposedRight.Text, token),
+                            token);
+                    }
+
+                    token.ThrowIfCancellationRequested();
+
+                    this.leftSnapshot = proposedLeft;
+                    this.rightSnapshot = proposedRight;
+                    this.ShowFileInPane(paneSelection, snapshot);
+
+                    if (results is null)
+                    {
+                        this.ComparisonStatus.Text = "Open two files to compare.";
+                    }
+                    else
+                    {
+                        this.DisplayComparisonResults(results);
+                    }
+                },
+                ex =>
+                {
+                    if (ex is ComparisonLimitExceededException)
+                    {
+                        this.ShowFileError(
+                            filePath,
+                            "compare the selected file with the other pane",
+                            ex.Message);
+                    }
+                    else
+                    {
+                        this.ShowFileError(
+                            filePath,
+                            "open the file",
+                            FileErrorMessages.GetRecoveryInstruction(ex, false));
+                    }
+                });
+        }
+
+        /// <summary>
+        /// Selects the next or previous difference block and scrolls both panes to it. Navigation
+        /// wraps at either end of the comparison.
+        /// </summary>
+        /// <param name="direction">Use 1 for next or -1 for previous.</param>
+        internal void MoveToDifference(int direction)
+        {
+            int blockCount = this.differenceBlocks.Count;
+            if (this.isFileOperationRunning || blockCount == 0)
+            {
+                return;
+            }
+
+            if (this.currentDifferenceIndex < 0)
+            {
+                this.currentDifferenceIndex = direction < 0 ? blockCount - 1 : 0;
+            }
+            else
+            {
+                this.currentDifferenceIndex =
+                    (this.currentDifferenceIndex + direction + blockCount) % blockCount;
+            }
+
+            DifferenceBlock block =
+                this.differenceBlocks[this.currentDifferenceIndex];
+
+            this.LeftFileContents.ScrollToLine(
+                Math.Min(block.OriginalStartIndex + 1, this.LeftFileContents.Document.LineCount));
+            this.RightFileContents.ScrollToLine(
+                Math.Min(block.NewStartIndex + 1, this.RightFileContents.Document.LineCount));
+
+            this.leftBackgroundRenderer.SelectedBlock =
+               (block.OriginalStartIndex + 1, block.OriginalLineCount);
+            this.rightBackgroundRenderer.SelectedBlock =
+                (block.NewStartIndex + 1, block.NewLineCount);
+
+            this.LeftFileContents.TextArea.TextView.InvalidateLayer(
+                ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
+            this.RightFileContents.TextArea.TextView.InvalidateLayer(
+                ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
+            this.UpdateDifferenceNavigation();
+        }
+
+        /// <summary>
         /// Reloads both selected files and displays the new comparison after it succeeds.
         /// </summary>
         /// <returns>A task that completes when the refresh finishes.</returns>
-        private async Task RefreshFilesAsync()
+        internal async Task RefreshFilesAsync()
         {
             if (this.isFileOperationRunning ||
                 this.leftSnapshot is not FileSnapshot leftFile ||
@@ -171,7 +284,7 @@ namespace CodeDiffStudio
         /// pane. Files on disk are not read or changed.
         /// </summary>
         /// <returns>A task that completes when the swap finishes.</returns>
-        private async Task SwapFilesAsync()
+        internal async Task SwapFilesAsync()
         {
             if (this.isFileOperationRunning ||
                 (this.leftSnapshot is null && this.rightSnapshot is null))
@@ -293,49 +406,6 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Selects the next or previous difference block and scrolls both panes to it. Navigation
-        /// wraps at either end of the comparison.
-        /// </summary>
-        /// <param name="direction">Use 1 for next or -1 for previous.</param>
-        private void MoveToDifference(int direction)
-        {
-            int blockCount = this.differenceBlocks.Count;
-            if (this.isFileOperationRunning || blockCount == 0)
-            {
-                return;
-            }
-
-            if (this.currentDifferenceIndex < 0)
-            {
-                this.currentDifferenceIndex = direction < 0 ? blockCount - 1 : 0;
-            }
-            else
-            {
-                this.currentDifferenceIndex =
-                    (this.currentDifferenceIndex + direction + blockCount) % blockCount;
-            }
-
-            DifferenceBlock block =
-                this.differenceBlocks[this.currentDifferenceIndex];
-
-            this.LeftFileContents.ScrollToLine(
-                Math.Min(block.OriginalStartIndex + 1, this.LeftFileContents.Document.LineCount));
-            this.RightFileContents.ScrollToLine(
-                Math.Min(block.NewStartIndex + 1, this.RightFileContents.Document.LineCount));
-
-            this.leftBackgroundRenderer.SelectedBlock =
-               (block.OriginalStartIndex + 1, block.OriginalLineCount);
-            this.rightBackgroundRenderer.SelectedBlock =
-                (block.NewStartIndex + 1, block.NewLineCount);
-
-            this.LeftFileContents.TextArea.TextView.InvalidateLayer(
-                ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
-            this.RightFileContents.TextArea.TextView.InvalidateLayer(
-                ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
-            this.UpdateDifferenceNavigation();
-        }
-
-        /// <summary>
         /// Moves to the next difference block.
         /// </summary>
         /// <param name="sender">The Next Difference button.</param>
@@ -346,7 +416,7 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Opens a file picker and loads the selected file after any comparison succeeds.
+        /// Opens a file picker and loads the selected file into the pane.
         /// </summary>
         /// <param name="paneSelection">The pane that receives the file.</param>
         /// <param name="pickerTitle">The title of the file picker.</param>
@@ -371,58 +441,7 @@ namespace CodeDiffStudio
                 return;
             }
 
-            await this.RunFileOperationAsync(
-                "Open",
-                async token =>
-                {
-                    FileSnapshot snapshot =
-                        await this.textFileReader.ReadAsync(picker.FileName, token);
-
-                    FileSnapshot? proposedLeft =
-                        paneSelection == PaneSelection.Left ? snapshot : this.leftSnapshot;
-                    FileSnapshot? proposedRight =
-                        paneSelection == PaneSelection.Right ? snapshot : this.rightSnapshot;
-
-                    ComparisonResults? results = null;
-                    if (proposedLeft is not null && proposedRight is not null)
-                    {
-                        results = await Task.Run(
-                            () => this.fileComparer.CompareText(proposedLeft.Text, proposedRight.Text, token),
-                            token);
-                    }
-
-                    token.ThrowIfCancellationRequested();
-
-                    this.leftSnapshot = proposedLeft;
-                    this.rightSnapshot = proposedRight;
-                    this.ShowFileInPane(paneSelection, snapshot);
-
-                    if (results is null)
-                    {
-                        this.ComparisonStatus.Text = "Open two files to compare.";
-                    }
-                    else
-                    {
-                        this.DisplayComparisonResults(results);
-                    }
-                },
-                ex =>
-                {
-                    if (ex is ComparisonLimitExceededException)
-                    {
-                        this.ShowFileError(
-                            picker.FileName,
-                            "compare the selected file with the other pane",
-                            ex.Message);
-                    }
-                    else
-                    {
-                        this.ShowFileError(
-                            picker.FileName,
-                            "open the file",
-                            FileErrorMessages.GetRecoveryInstruction(ex, false));
-                    }
-                });
+            await this.LoadFileAsync(paneSelection, picker.FileName);
         }
 
         /// <summary>
