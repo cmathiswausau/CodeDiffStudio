@@ -1,9 +1,8 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for issue #14 (pane focus, the active-pane indicator and pane
-tests), after the WPF tests in issue #81. It does not mark the full v0.1
-scope complete.
+date for the character highlights in issue #15, after the pane focus work
+in issue #14. It does not mark the full v0.1 scope complete.
 
 ## Project boundaries
 
@@ -72,6 +71,13 @@ chooses the recovery advice for Open and Refresh errors, and
 styles from the CodeDiff Studio design system. `MainWindow` merges it into
 its own resources, so the window and the UI tests get the same styles.
 Difference highlight colors stay in `Rendering/DifferenceBrushes`.
+
+`Rendering/LineDifferenceBackgroundRenderer` draws the highlights behind
+each pane's text: first the line background, then the changed characters
+of modified lines on top. It widens each changed range to whole
+characters, because part of an emoji or an accented letter has no width to
+draw. When a line ending differs, it draws a narrow mark at the end of the
+line instead. The text itself is never changed.
 
 The editor panes are read-only. Inside a pane, Tab is AvalonEdit's
 indent key, so it does not move focus; Ctrl+Tab and Ctrl+Shift+Tab leave
@@ -169,11 +175,15 @@ converted into ordinary file-access messages.
   keyboard navigation out of each pane and past the menu bar, rejected
   editing, and exact
   display of empty, unequal-length, long-line and Unicode files.
+- MainWindowHighlightTests (UiTests): changed-character ranges in each
+  pane, before and after Swap; no highlights for identical files; and the
+  highlight color drawn for letters, emoji, accents and line endings.
 
-UI tests run one at a time. Most never show the window; the focus tests
+UI tests run one at a time. Most never show the window. The focus tests
 in MainWindowPaneTests show it off-screen because keyboard focus needs a
 shown window, and they move focus directly rather than sending key
-presses. Tests
+presses. The drawing tests in MainWindowHighlightTests also show it
+off-screen, then draw the pane to a picture and look for the color. Tests
 load files through the internal `LoadFileAsync` (the part of Open after
 the picker), and asynchronous tests run inside `UiTest.Run`, which keeps
 the WPF dispatcher working until the test finishes. Keyboard shortcuts
@@ -183,7 +193,8 @@ and both test projects run through the Windows CI workflow.
 
 ## Remaining work
 
-- Character differences are computed but not yet highlighted in the UI.
+- Added, removed and modified lines still need a marker that does not
+  depend on color, and a legend (issue #15).
 - Synchronized scrolling and aligned display (using DisplayRows) remain
   part of the interface work in issue #22.
 
@@ -196,7 +207,7 @@ It does not claim that every acceptance criterion is implemented or tested.
 | --- | --- | --- |
 | #13 Open two files | MainWindow, ITextFileReader, FileSnapshot | Automated read and source-integrity tests; WPF checks for selection, replacement, and cancellation of the file picker. |
 | #14 Side-by-side display | MainWindow and editor panes | WPF checks for read-only content, resizing, and keyboard access. |
-| #15 Highlight differences | FileComparer, ComparisonResults, LineDifference, WPF highlighting | Automated comparison fixtures; WPF checks for added, removed, and modified lines. Character highlighting in the UI remains unfinished. |
+| #15 Highlight differences | FileComparer, ComparisonResults, LineDifference, WPF highlighting | Automated comparison fixtures; WPF checks for added, removed, and modified lines. Automated UI tests for character highlights. Markers, the legend and alignment gaps remain unfinished. |
 | #16 Navigate differences | DifferenceBlocks and WPF navigation | Automated block ordering and boundary tests; WPF checks for F7, Shift+F7, wrapping, and selection kept after Swap. |
 | #17 Line numbers and synchronized scrolling | Editor panes and WPF scrolling | WPF checks for line numbers, alignment, and scrolling with unequal file lengths. Synchronization remains unfinished. |
 | #18 Identical/different status | FileComparer, ComparisonResults, MainWindow | Automated equality and summary tests; WPF checks after Open, Refresh, and Swap. |

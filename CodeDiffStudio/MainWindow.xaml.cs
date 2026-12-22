@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using CodeDiffStudio.Core;
 using CodeDiffStudio.Rendering;
+using ICSharpCode.AvalonEdit.Document;
 
 namespace CodeDiffStudio
 {
@@ -592,6 +593,40 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Records which characters changed on each side of a changed line.
+        /// </summary>
+        /// <param name="line">The changed line.</param>
+        private void UpdateCharacterRanges(LineDifference line)
+        {
+            List<TextSegment> leftRanges = new List<TextSegment>();
+            List<TextSegment> rightRanges = new List<TextSegment>();
+
+            foreach (CharacterDifference difference in line.CharacterDifferences)
+            {
+                if (difference.OriginalLength > 0)
+                {
+                    leftRanges.Add(new TextSegment
+                    {
+                        StartOffset = difference.OriginalStartIndex,
+                        Length = difference.OriginalLength,
+                    });
+                }
+
+                if (difference.NewLength > 0)
+                {
+                    rightRanges.Add(new TextSegment
+                    {
+                        StartOffset = difference.NewStartIndex,
+                        Length = difference.NewLength,
+                    });
+                }
+            }
+
+            this.leftBackgroundRenderer.CharacterRanges[line.OriginalLineNumber] = leftRanges;
+            this.rightBackgroundRenderer.CharacterRanges[line.NewLineNumber] = rightRanges;
+        }
+
+        /// <summary>
         /// Updates line backgrounds using the comparison results.
         /// </summary>
         /// <param name="results">The differences to highlight.</param>
@@ -600,6 +635,9 @@ namespace CodeDiffStudio
         {
             this.leftBackgroundRenderer.LineBackgrounds.Clear();
             this.rightBackgroundRenderer.LineBackgrounds.Clear();
+
+            this.leftBackgroundRenderer.CharacterRanges.Clear();
+            this.rightBackgroundRenderer.CharacterRanges.Clear();
 
             foreach (LineDifference line in results.LineDifferences)
             {
@@ -621,6 +659,8 @@ namespace CodeDiffStudio
 
                         this.rightBackgroundRenderer.LineBackgrounds[line.NewLineNumber] =
                             DifferenceBrushes.Modified;
+
+                        this.UpdateCharacterRanges(line);
                         break;
                 }
             }
