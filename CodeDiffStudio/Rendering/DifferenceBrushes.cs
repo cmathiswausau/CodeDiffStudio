@@ -13,6 +13,11 @@ namespace CodeDiffStudio.Rendering
         internal static Brush Added { get; } = Brushes.LightGreen;
 
         /// <summary>
+        /// Gets the background for the changed characters inside a changed line.
+        /// </summary>
+        internal static Brush ChangedCharacters { get; } = Brushes.DarkOrange;
+
+        /// <summary>
         /// Gets the background for changed lines in both files.
         /// </summary>
         internal static Brush Modified { get; } = Brushes.Gold;
