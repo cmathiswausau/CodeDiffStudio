@@ -26,9 +26,15 @@ namespace CodeDiffStudio
             new LineDifferenceBackgroundRenderer();
 
         /// <summary>
+        /// Shows gaps in the left editor where only the right file has lines.
+        /// </summary>
+        private readonly AlignmentGapGenerator leftGapGenerator;
+
+        /// <summary>
         /// Shows difference symbols beside the left editor's lines.
         /// </summary>
-        private readonly DifferenceMarkerMargin leftMarkerMargin = new DifferenceMarkerMargin();
+        private readonly DifferenceMarkerMargin leftMarkerMargin =
+            new DifferenceMarkerMargin(DifferenceBrushes.AddedGapStripes);
 
         /// <summary>
         /// Draws difference backgrounds in the right editor.
@@ -37,9 +43,15 @@ namespace CodeDiffStudio
             new LineDifferenceBackgroundRenderer();
 
         /// <summary>
+        /// Shows gaps in the right editor where only the left file has lines.
+        /// </summary>
+        private readonly AlignmentGapGenerator rightGapGenerator;
+
+        /// <summary>
         /// Shows difference symbols beside the right editor's lines.
         /// </summary>
-        private readonly DifferenceMarkerMargin rightMarkerMargin = new DifferenceMarkerMargin();
+        private readonly DifferenceMarkerMargin rightMarkerMargin =
+            new DifferenceMarkerMargin(DifferenceBrushes.RemovedGapStripes);
 
         /// <summary>
         /// Reads the selected text files.
@@ -114,6 +126,11 @@ namespace CodeDiffStudio
 
             this.RightFileContents.TextArea.TextView.BackgroundRenderers.Add(
                 this.rightBackgroundRenderer);
+
+            this.leftGapGenerator = new AlignmentGapGenerator(this.LeftFileContents.TextArea.TextView);
+            this.rightGapGenerator = new AlignmentGapGenerator(this.RightFileContents.TextArea.TextView);
+            this.LeftFileContents.TextArea.TextView.ElementGenerators.Add(this.leftGapGenerator);
+            this.RightFileContents.TextArea.TextView.ElementGenerators.Add(this.rightGapGenerator);
 
             // Position 1 is right after the line numbers.
             this.LeftFileContents.TextArea.LeftMargins.Insert(1, this.leftMarkerMargin);
@@ -366,6 +383,8 @@ namespace CodeDiffStudio
             this.leftBackgroundRenderer.SelectedBlock = null;
             this.rightBackgroundRenderer.SelectedBlock = null;
             this.UpdateDifferenceBackgrounds(results);
+            this.leftGapGenerator.ShowGaps(results.DisplayRows.Select(row => row.OriginalLineNumber));
+            this.rightGapGenerator.ShowGaps(results.DisplayRows.Select(row => row.NewLineNumber));
             this.differenceBlocks = results.DifferenceBlocks;
             this.currentDifferenceIndex = -1;
             this.UpdateDifferenceNavigation();
