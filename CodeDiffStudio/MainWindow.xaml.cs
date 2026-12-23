@@ -26,10 +26,20 @@ namespace CodeDiffStudio
             new LineDifferenceBackgroundRenderer();
 
         /// <summary>
+        /// Shows difference symbols beside the left editor's lines.
+        /// </summary>
+        private readonly DifferenceMarkerMargin leftMarkerMargin = new DifferenceMarkerMargin();
+
+        /// <summary>
         /// Draws difference backgrounds in the right editor.
         /// </summary>
         private readonly LineDifferenceBackgroundRenderer rightBackgroundRenderer =
             new LineDifferenceBackgroundRenderer();
+
+        /// <summary>
+        /// Shows difference symbols beside the right editor's lines.
+        /// </summary>
+        private readonly DifferenceMarkerMargin rightMarkerMargin = new DifferenceMarkerMargin();
 
         /// <summary>
         /// Reads the selected text files.
@@ -104,6 +114,10 @@ namespace CodeDiffStudio
 
             this.RightFileContents.TextArea.TextView.BackgroundRenderers.Add(
                 this.rightBackgroundRenderer);
+
+            // Position 1 is right after the line numbers.
+            this.LeftFileContents.TextArea.LeftMargins.Insert(1, this.leftMarkerMargin);
+            this.RightFileContents.TextArea.LeftMargins.Insert(1, this.rightMarkerMargin);
 
             this.UpdateFileControls();
         }
@@ -627,7 +641,7 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Updates line backgrounds using the comparison results.
+        /// Updates line backgrounds and symbols using the comparison results.
         /// </summary>
         /// <param name="results">The differences to highlight.</param>
         private void UpdateDifferenceBackgrounds(
@@ -639,6 +653,9 @@ namespace CodeDiffStudio
             this.leftBackgroundRenderer.CharacterRanges.Clear();
             this.rightBackgroundRenderer.CharacterRanges.Clear();
 
+            this.leftMarkerMargin.LineMarkers.Clear();
+            this.rightMarkerMargin.LineMarkers.Clear();
+
             foreach (LineDifference line in results.LineDifferences)
             {
                 switch (line.DifferenceType)
@@ -646,11 +663,17 @@ namespace CodeDiffStudio
                     case DifferenceType.Added:
                         this.rightBackgroundRenderer.LineBackgrounds[line.NewLineNumber] =
                             DifferenceBrushes.Added;
+
+                        this.rightMarkerMargin.LineMarkers[line.NewLineNumber] =
+                            DifferenceMarkerMargin.Added;
                         break;
 
                     case DifferenceType.Removed:
                         this.leftBackgroundRenderer.LineBackgrounds[line.OriginalLineNumber] =
                             DifferenceBrushes.Removed;
+
+                        this.leftMarkerMargin.LineMarkers[line.OriginalLineNumber] =
+                            DifferenceMarkerMargin.Removed;
                         break;
 
                     case DifferenceType.Modified:
@@ -659,6 +682,12 @@ namespace CodeDiffStudio
 
                         this.rightBackgroundRenderer.LineBackgrounds[line.NewLineNumber] =
                             DifferenceBrushes.Modified;
+
+                        this.leftMarkerMargin.LineMarkers[line.OriginalLineNumber] =
+                            DifferenceMarkerMargin.Modified;
+
+                        this.rightMarkerMargin.LineMarkers[line.NewLineNumber] =
+                            DifferenceMarkerMargin.Modified;
 
                         this.UpdateCharacterRanges(line);
                         break;
@@ -670,6 +699,9 @@ namespace CodeDiffStudio
 
             this.RightFileContents.TextArea.TextView.InvalidateLayer(
                 ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
+
+            this.leftMarkerMargin.InvalidateVisual();
+            this.rightMarkerMargin.InvalidateVisual();
         }
 
         /// <summary>
