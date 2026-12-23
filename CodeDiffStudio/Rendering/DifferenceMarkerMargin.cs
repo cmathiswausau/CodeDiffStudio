@@ -34,6 +34,20 @@ namespace CodeDiffStudio.Rendering
         private const double SidePadding = 3;
 
         /// <summary>
+        /// The stripes to draw beside gaps.
+        /// </summary>
+        private readonly Brush gapStripes;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="DifferenceMarkerMargin" /> class.
+        /// </summary>
+        /// <param name="gapStripes">The stripes to draw beside gaps.</param>
+        internal DifferenceMarkerMargin(Brush gapStripes)
+        {
+            this.gapStripes = gapStripes;
+        }
+
+        /// <summary>
         /// Gets the symbols assigned to document line numbers.
         /// </summary>
         public Dictionary<int, string> LineMarkers { get; } =
@@ -62,6 +76,7 @@ namespace CodeDiffStudio.Rendering
 
             foreach (VisualLine visualLine in this.TextView.VisualLines)
             {
+                this.DrawGapStripes(drawingContext, visualLine);
                 int lineNumber = visualLine.FirstDocumentLine.LineNumber;
                 if (!this.LineMarkers.TryGetValue(lineNumber, out string? marker))
                 {
@@ -117,6 +132,38 @@ namespace CodeDiffStudio.Rendering
                 TextElement.GetFontSize(this),
                 TextElement.GetForeground(this),
                 VisualTreeHelper.GetDpi(this).PixelsPerDip);
+        }
+
+        /// <summary>
+        /// Draws stripes beside a line's gaps, across both the line numbers and the symbols.
+        /// </summary>
+        /// <param name="drawingContext">The drawing surface.</param>
+        /// <param name="visualLine">The line to draw.</param>
+        private void DrawGapStripes(DrawingContext drawingContext, VisualLine visualLine)
+        {
+            AlignmentGapElement? gap =
+                visualLine.Elements.OfType<AlignmentGapElement>().FirstOrDefault();
+
+            if (gap is null)
+            {
+                return;
+            }
+
+            // The line numbers are to the left of this column, so start at a negative position.
+            double left = -VisualTreeHelper.GetOffset(this).X;
+            double width = this.RenderSize.Width - left;
+            double top = visualLine.VisualTop - this.TextView.VerticalOffset;
+            double bottom = top + visualLine.Height;
+
+            drawingContext.DrawRectangle(
+                this.gapStripes,
+                null,
+                new Rect(left, top, width, gap.HeightAbove));
+
+            drawingContext.DrawRectangle(
+                this.gapStripes,
+                null,
+                new Rect(left, bottom - gap.HeightBelow, width, gap.HeightBelow));
         }
 
         /// <summary>
