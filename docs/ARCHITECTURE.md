@@ -1,8 +1,8 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for the character highlights, line symbols and legend in issue #15,
-after the pane focus work in issue #14. It does not mark the full v0.1 scope complete.
+date for the character highlights, line symbols, legend and alignment gaps
+in issue #15. It does not mark the full v0.1 scope complete.
 
 ## Project boundaries
 
@@ -86,6 +86,17 @@ stays when a selected line changes color. The legend beside the difference
 buttons explains the symbols and colors. It reads its colors from
 `DifferenceBrushes`, which is public because XAML can only read public
 members.
+
+Where only one file has lines, the other pane shows a gap so matching
+lines stay level. `Rendering/AlignmentGapGenerator` finds the gaps from
+DisplayRows, and `Rendering/AlignmentGapElement` makes the next line
+taller, or the last line when nothing follows. The document text stays
+exactly the file's text, so gaps have no line numbers and are never
+copied. The editor assumes that lines it has not shown yet have the normal
+height, so the generator measures every line that has a gap or just lost
+one. Gaps are gray, with stripes beside them that show whether the other
+file has added (green) or removed (red) lines. A text selection on a line
+with a gap also covers the gap, because AvalonEdit draws it.
 
 The editor panes are read-only. Inside a pane, Tab is AvalonEdit's
 indent key, so it does not move focus; Ctrl+Tab and Ctrl+Shift+Tab leave
@@ -189,13 +200,17 @@ converted into ordinary file-access messages.
 - MainWindowMarkerTests (UiTests): the symbol for each kind of difference,
   before and after Swap; symbols drawn only when files differ; and a legend
   that matches the symbols and colors.
+- MainWindowGapTests (UiTests): matching lines stay level with gaps at the
+  start, middle and end, for empty files and repeated lines; text stays
+  exact; off-screen gaps are measured and removed; the caret moves past
+  gaps; and the stripes match the kind of difference.
 
 UI tests run one at a time. Most never show the window. The focus tests
 in MainWindowPaneTests show it off-screen because keyboard focus needs a
 shown window, and they move focus directly rather than sending key
-presses. The drawing tests in MainWindowHighlightTests and
-MainWindowMarkerTests also show it off-screen, then draw it to a picture
-and check what appears. Tests
+presses. The tests in MainWindowGapTests and the drawing tests in
+MainWindowHighlightTests and MainWindowMarkerTests also show it
+off-screen, to measure lines or draw it to a picture. Tests
 load files through the internal `LoadFileAsync` (the part of Open after
 the picker), and asynchronous tests run inside `UiTest.Run`, which keeps
 the WPF dispatcher working until the test finishes. Keyboard shortcuts
@@ -205,10 +220,8 @@ and both test projects run through the Windows CI workflow.
 
 ## Remaining work
 
-- Alignment gaps, so matching lines stay level, are not shown yet (issue
-  #15).
-- Synchronized scrolling and aligned display (using DisplayRows) remain
-  part of the interface work in issue #22.
+- Synchronized scrolling (issue #17) remains part of the interface work in
+  issue #22.
 
 ## Story ownership and verification plan
 
@@ -219,7 +232,7 @@ It does not claim that every acceptance criterion is implemented or tested.
 | --- | --- | --- |
 | #13 Open two files | MainWindow, ITextFileReader, FileSnapshot | Automated read and source-integrity tests; WPF checks for selection, replacement, and cancellation of the file picker. |
 | #14 Side-by-side display | MainWindow and editor panes | WPF checks for read-only content, resizing, and keyboard access. |
-| #15 Highlight differences | FileComparer, ComparisonResults, LineDifference, WPF highlighting | Automated comparison fixtures; WPF checks for added, removed, and modified lines. Automated UI tests for character highlights, line symbols and the legend. Alignment gaps remain unfinished. |
+| #15 Highlight differences | FileComparer, ComparisonResults, LineDifference, WPF highlighting | Automated comparison fixtures; WPF checks for added, removed, and modified lines. Automated UI tests for character highlights, line symbols, the legend and alignment gaps. |
 | #16 Navigate differences | DifferenceBlocks and WPF navigation | Automated block ordering and boundary tests; WPF checks for F7, Shift+F7, wrapping, and selection kept after Swap. |
 | #17 Line numbers and synchronized scrolling | Editor panes and WPF scrolling | WPF checks for line numbers, alignment, and scrolling with unequal file lengths. Synchronization remains unfinished. |
 | #18 Identical/different status | FileComparer, ComparisonResults, MainWindow | Automated equality and summary tests; WPF checks after Open, Refresh, and Swap. |

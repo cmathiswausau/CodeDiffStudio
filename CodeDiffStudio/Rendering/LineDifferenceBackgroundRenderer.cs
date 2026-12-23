@@ -59,6 +59,8 @@ namespace CodeDiffStudio.Rendering
 
             foreach (VisualLine visualLine in textView.VisualLines)
             {
+                Rect textArea = DrawGaps(textView, drawingContext, visualLine);
+
                 int lineNumber = visualLine.FirstDocumentLine.LineNumber;
                 if (!this.LineBackgrounds.TryGetValue(lineNumber, out Brush? brush))
                 {
@@ -72,13 +74,42 @@ namespace CodeDiffStudio.Rendering
                     brush = DifferenceBrushes.Selected;
                 }
 
-                double top = visualLine.VisualTop - textView.ScrollOffset.Y;
-                Rect backgroundRectangle =
-                    new Rect(0, top, textView.ActualWidth, visualLine.Height);
-
-                drawingContext.DrawRectangle(brush, null, backgroundRectangle);
-                this.DrawCharacterRanges(textView, drawingContext, visualLine);
+                drawingContext.DrawRectangle(brush, null, textArea);
+                this.DrawCharacterRanges(textView, drawingContext, visualLine, textArea);
             }
+        }
+
+        /// <summary>
+        /// Draws the gap above and below a line's text, if it has any.
+        /// </summary>
+        /// <param name="textView">The editor view to draw on.</param>
+        /// <param name="drawingContext">The drawing surface.</param>
+        /// <param name="visualLine">The line to draw.</param>
+        /// <returns>The part of the line that holds its text.</returns>
+        private static Rect DrawGaps(
+            TextView textView,
+            DrawingContext drawingContext,
+            VisualLine visualLine)
+        {
+            double top = visualLine.VisualTop - textView.ScrollOffset.Y;
+            double width = textView.ActualWidth;
+
+            AlignmentGapElement? gap =
+                visualLine.Elements.OfType<AlignmentGapElement>().FirstOrDefault();
+
+            if (gap is null)
+            {
+                return new Rect(0, top, width, visualLine.Height);
+            }
+
+            double textHeight = visualLine.Height - gap.HeightAbove - gap.HeightBelow;
+            Rect gapAbove = new Rect(0, top, width, gap.HeightAbove);
+            Rect textArea = new Rect(0, gapAbove.Bottom, width, textHeight);
+            Rect gapBelow = new Rect(0, textArea.Bottom, width, gap.HeightBelow);
+
+            drawingContext.DrawRectangle(DifferenceBrushes.Gap, null, gapAbove);
+            drawingContext.DrawRectangle(DifferenceBrushes.Gap, null, gapBelow);
+            return textArea;
         }
 
         /// <summary>
@@ -87,10 +118,12 @@ namespace CodeDiffStudio.Rendering
         /// <param name="textView">The editor view to draw on.</param>
         /// <param name="drawingContext">The drawing surface.</param>
         /// <param name="visualLine">The line to draw.</param>
+        /// <param name="textArea">The part of the line that holds its text, without any gap.</param>
         private void DrawCharacterRanges(
             TextView textView,
             DrawingContext drawingContext,
-            VisualLine visualLine)
+            VisualLine visualLine,
+            Rect textArea)
         {
             DocumentLine line = visualLine.FirstDocumentLine;
             if (!this.CharacterRanges.TryGetValue(line.LineNumber, out List<TextSegment>? ranges))
@@ -126,20 +159,20 @@ namespace CodeDiffStudio.Rendering
                         drawingContext.DrawRectangle(
                             DifferenceBrushes.ChangedCharacters,
                             null,
-                            rectangle);
+                            new Rect(rectangle.X, textArea.Y, rectangle.Width, textArea.Height));
                     }
                 }
 
                 if (range.EndOffset > line.Length)
                 {
-                    Point lineEnd = visualLine.GetVisualPosition(
+                    double lineEnd = visualLine.GetVisualPosition(
                         visualLine.VisualLength,
-                        VisualYPosition.LineTop) - textView.ScrollOffset;
+                        VisualYPosition.LineTop).X - textView.ScrollOffset.X;
 
                     drawingContext.DrawRectangle(
                         DifferenceBrushes.ChangedCharacters,
                         null,
-                        new Rect(lineEnd.X, lineEnd.Y, LineEndingMarkWidth, visualLine.Height));
+                        new Rect(lineEnd, textArea.Y, LineEndingMarkWidth, textArea.Height));
                 }
             }
         }
