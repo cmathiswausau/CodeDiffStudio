@@ -199,8 +199,8 @@ namespace CodeDiffStudio.UiTests
         {
             string longLeftPath = Path.Combine(this.testFolder, "long-left.txt");
             string longRightPath = Path.Combine(this.testFolder, "long-right.txt");
-            File.WriteAllLines(longLeftPath, Enumerable.Range(1, 1001).Select(i => $"left {i}"));
-            File.WriteAllLines(longRightPath, Enumerable.Range(1, 1001).Select(i => $"right {i}"));
+            File.WriteAllLines(longLeftPath, Enumerable.Range(1, 5001).Select(i => $"left {i}"));
+            File.WriteAllLines(longRightPath, Enumerable.Range(1, 5001).Select(i => $"right {i}"));
 
             UiTest.Run(async () =>
             {
