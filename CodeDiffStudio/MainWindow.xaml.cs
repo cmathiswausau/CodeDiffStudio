@@ -1,6 +1,8 @@
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -286,6 +288,7 @@ namespace CodeDiffStudio
             this.RightFileContents.TextArea.TextView.InvalidateLayer(
                 ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
             this.UpdateDifferenceNavigation();
+            Announce(this.DifferencePosition);
         }
 
         /// <summary>
@@ -422,6 +425,20 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Asks a screen reader, such as Narrator, to read a text box without moving the focus.
+        /// </summary>
+        /// <param name="textBox">The text box to read.</param>
+        private static void Announce(TextBox textBox)
+        {
+            AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(textBox);
+            peer.RaiseNotificationEvent(
+                AutomationNotificationKind.ActionCompleted,
+                AutomationNotificationProcessing.MostRecent,
+                textBox.Text,
+                textBox.Name);
+        }
+
+        /// <summary>
         /// Displays the highlights and summary for a completed comparison.
         /// </summary>
         /// <param name="results">The completed comparison results.</param>
@@ -441,6 +458,16 @@ namespace CodeDiffStudio
                 : $"Files differ. Difference blocks: {this.differenceBlocks.Count}.";
 
             this.ComparisonStatus.Text = this.lastComparisonSummary;
+        }
+
+        /// <summary>
+        /// Closes the window.
+        /// </summary>
+        /// <param name="sender">The Exit menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private void Exit_Click(object sender, RoutedEventArgs e)
+        {
+            this.Close();
         }
 
         /// <summary>
@@ -494,7 +521,7 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Handles the F5 refresh and Escape cancellation shortcuts.
+        /// Handles the window's keyboard shortcuts.
         /// </summary>
         /// <param name="sender">The window that raised the event.</param>
         /// <param name="e">The keyboard event data.</param>
@@ -521,6 +548,21 @@ namespace CodeDiffStudio
             {
                 e.Handled = true;
                 await this.RefreshFilesAsync();
+                return;
+            }
+
+            if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                e.Handled = true;
+                await this.OpenFileAsync(PaneSelection.Left, "Open left file");
+                return;
+            }
+
+            if (e.Key == Key.O &&
+                Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+            {
+                e.Handled = true;
+                await this.OpenFileAsync(PaneSelection.Right, "Open right file");
             }
         }
 
@@ -625,12 +667,14 @@ namespace CodeDiffStudio
             try
             {
                 await operation(token);
+                Announce(this.ComparisonStatus);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
                 this.ComparisonStatus.Text = this.lastComparisonSummary is null
                     ? $"{operationName} cancelled."
                     : $"{operationName} cancelled. Showing previous comparison. {this.lastComparisonSummary}";
+                Announce(this.ComparisonStatus);
             }
             catch (Exception ex) when (
                 ex is ComparisonLimitExceededException or IOException or

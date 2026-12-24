@@ -116,13 +116,16 @@
             <RowDefinition
                 Height="Auto" />
         </Grid.RowDefinitions>
+        <!-- The minimum widths stop the splitter from hiding a pane. -->
         <Grid.ColumnDefinitions>
             <ColumnDefinition
-                Width="*" />
+                Width="*"
+                MinWidth="160" />
             <ColumnDefinition
                 Width="Auto" />
             <ColumnDefinition
-                Width="*" />
+                Width="*"
+                MinWidth="160" />
         </Grid.ColumnDefinitions>
         <!-- Tab and Ctrl+Tab skip the menu bar; Alt, F10 and the access keys open it, as in Notepad and Visual Studio. -->
         <Menu
@@ -135,10 +138,12 @@
                 <MenuItem
                     x:Name="OpenLeftMenuItem"
                     Header="Open _Left"
+                    InputGestureText="Ctrl+O"
                     Click="OpenLeft_Click" />
                 <MenuItem
                     x:Name="OpenRightMenuItem"
                     Header="Open _Right"
+                    InputGestureText="Ctrl+Shift+O"
                     Click="OpenRight_Click" />
                 <Separator />
                 <MenuItem
@@ -146,6 +151,12 @@
                     Header="_Refresh"
                     InputGestureText="F5"
                     Click="Refresh_Click" />
+                <Separator />
+                <MenuItem
+                    x:Name="ExitMenuItem"
+                    Header="E_xit"
+                    InputGestureText="Alt+F4"
+                    Click="Exit_Click" />
             </MenuItem>
             <MenuItem Header="_View">
                 <MenuItem
@@ -312,6 +323,21 @@
             WordWrap="False"
             HorizontalScrollBarVisibility="Visible"
             VerticalScrollBarVisibility="Auto" />
+        <!-- Drag it, or focus it and press the left and right arrow keys, to resize the panes. -->
+        <GridSplitter
+            x:Name="PaneSplitter"
+            Grid.Row="2"
+            Grid.Column="1"
+            Width="8"
+            Margin="8,0,0,0"
+            HorizontalAlignment="Center"
+            VerticalAlignment="Stretch"
+            Background="{StaticResource BorderBrush}"
+            FocusVisualStyle="{StaticResource FocusOutline}"
+            ResizeBehavior="PreviousAndNext"
+            ResizeDirection="Columns"
+            ToolTip="Drag to resize the panes"
+            AutomationProperties.Name="Resize the panes" />
         <StackPanel
             Grid.Row="3"
             Grid.ColumnSpan="3"
