@@ -3,8 +3,10 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
 using CodeDiffStudio.Core;
 using CodeDiffStudio.Rendering;
+using ICSharpCode.AvalonEdit;
 using ICSharpCode.AvalonEdit.Document;
 
 namespace CodeDiffStudio
@@ -14,6 +16,11 @@ namespace CodeDiffStudio
     /// </summary>
     public partial class MainWindow : Window
     {
+        /// <summary>
+        /// The Windows message sent when a mouse wheel is tilted or scrolled sideways.
+        /// </summary>
+        private const int HorizontalWheelMessage = 0x020E;
+
         /// <summary>
         /// Compares the loaded file text.
         /// </summary>
@@ -52,6 +59,11 @@ namespace CodeDiffStudio
         /// </summary>
         private readonly DifferenceMarkerMargin rightMarkerMargin =
             new DifferenceMarkerMargin(DifferenceBrushes.RemovedGapStripes);
+
+        /// <summary>
+        /// Keeps both editors at the same scroll position.
+        /// </summary>
+        private readonly ScrollSynchronizer scrollSynchronizer;
 
         /// <summary>
         /// Reads the selected text files.
@@ -136,7 +148,21 @@ namespace CodeDiffStudio
             this.LeftFileContents.TextArea.LeftMargins.Insert(1, this.leftMarkerMargin);
             this.RightFileContents.TextArea.LeftMargins.Insert(1, this.rightMarkerMargin);
 
+            this.scrollSynchronizer = new ScrollSynchronizer(
+                this.LeftFileContents.TextArea.TextView,
+                this.RightFileContents.TextArea.TextView);
+
             this.UpdateFileControls();
+        }
+
+        /// <summary>
+        /// Scrolls a pane sideways by the amount a mouse wheel reported.
+        /// </summary>
+        /// <param name="pane">The pane to scroll.</param>
+        /// <param name="wheelAmount">The amount to scroll. Positive moves to the right.</param>
+        internal static void ScrollSideways(TextEditor pane, int wheelAmount)
+        {
+            pane.ScrollToHorizontalOffset(Math.Max(0, pane.HorizontalOffset + wheelAmount));
         }
 
         /// <summary>
@@ -235,10 +261,20 @@ namespace CodeDiffStudio
             DifferenceBlock block =
                 this.differenceBlocks[this.currentDifferenceIndex];
 
-            this.LeftFileContents.ScrollToLine(
-                Math.Min(block.OriginalStartIndex + 1, this.LeftFileContents.Document.LineCount));
-            this.RightFileContents.ScrollToLine(
-                Math.Min(block.NewStartIndex + 1, this.RightFileContents.Document.LineCount));
+            // While the panes scroll together, move only one that has lines in this block. The
+            // other pane follows it.
+            bool scrollTogether = this.scrollSynchronizer.IsEnabled;
+            if (!scrollTogether || block.OriginalLineCount > 0)
+            {
+                this.LeftFileContents.ScrollToLine(
+                    Math.Min(block.OriginalStartIndex + 1, this.LeftFileContents.Document.LineCount));
+            }
+
+            if (!scrollTogether || block.OriginalLineCount == 0)
+            {
+                this.RightFileContents.ScrollToLine(
+                    Math.Min(block.NewStartIndex + 1, this.RightFileContents.Document.LineCount));
+            }
 
             this.leftBackgroundRenderer.SelectedBlock =
                (block.OriginalStartIndex + 1, block.OriginalLineCount);
@@ -374,6 +410,18 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Starts listening for Windows messages once the window exists.
+        /// </summary>
+        /// <param name="e">The event data.</param>
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+
+            HwndSource source = (HwndSource)PresentationSource.FromVisual(this);
+            source.AddHook(this.HandleWindowMessage);
+        }
+
+        /// <summary>
         /// Displays the highlights and summary for a completed comparison.
         /// </summary>
         /// <param name="results">The completed comparison results.</param>
@@ -383,8 +431,8 @@ namespace CodeDiffStudio
             this.leftBackgroundRenderer.SelectedBlock = null;
             this.rightBackgroundRenderer.SelectedBlock = null;
             this.UpdateDifferenceBackgrounds(results);
-            this.leftGapGenerator.ShowGaps(results.DisplayRows.Select(row => row.OriginalLineNumber));
-            this.rightGapGenerator.ShowGaps(results.DisplayRows.Select(row => row.NewLineNumber));
+            this.ShowGaps(results);
+            this.scrollSynchronizer.AlignViews();
             this.differenceBlocks = results.DifferenceBlocks;
             this.currentDifferenceIndex = -1;
             this.UpdateDifferenceNavigation();
@@ -406,6 +454,43 @@ namespace CodeDiffStudio
             {
                 this.UpdateFilePathDisplay(pathBox);
             }
+        }
+
+        /// <summary>
+        /// Scrolls the pane under the mouse when the wheel moves sideways. WPF has no event for
+        /// this, so the Windows message is handled directly.
+        /// </summary>
+        /// <param name="windowHandle">The window that received the message.</param>
+        /// <param name="message">The message number.</param>
+        /// <param name="firstValue">The wheel amount, stored in the upper half of the number.</param>
+        /// <param name="secondValue">The mouse position, which isn't needed here.</param>
+        /// <param name="handled">Set to <see langword="true" /> when the message was used.</param>
+        /// <returns>Zero, which tells Windows the message needs no other result.</returns>
+        private nint HandleWindowMessage(
+            nint windowHandle,
+            int message,
+            nint firstValue,
+            nint secondValue,
+            ref bool handled)
+        {
+            if (message == HorizontalWheelMessage)
+            {
+                // Shifting right by 16 bits leaves the upper half, which can be negative.
+                int wheelAmount = (short)(firstValue >> 16);
+
+                if (this.LeftFileContents.IsMouseOver)
+                {
+                    ScrollSideways(this.LeftFileContents, wheelAmount);
+                    handled = true;
+                }
+                else if (this.RightFileContents.IsMouseOver)
+                {
+                    ScrollSideways(this.RightFileContents, wheelAmount);
+                    handled = true;
+                }
+            }
+
+            return 0;
         }
 
         /// <summary>
@@ -616,6 +701,33 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Shows gaps in both panes so matching lines stay level.
+        /// </summary>
+        /// <param name="results">The completed comparison results.</param>
+        private void ShowGaps(ComparisonResults results)
+        {
+            IEnumerable<int?> leftLines = results.DisplayRows.Select(row => row.OriginalLineNumber);
+            IEnumerable<int?> rightLines = results.DisplayRows.Select(row => row.NewLineNumber);
+
+            // A file that ends with a line ending has one more empty line in the editor. When only
+            // one file has it, the other pane needs a gap there to be equally tall.
+            bool leftHasEmptyLastLine = this.LeftFileContents.Document.Lines[^1].Length == 0;
+            bool rightHasEmptyLastLine = this.RightFileContents.Document.Lines[^1].Length == 0;
+
+            if (leftHasEmptyLastLine && !rightHasEmptyLastLine)
+            {
+                rightLines = rightLines.Append(null);
+            }
+            else if (rightHasEmptyLastLine && !leftHasEmptyLastLine)
+            {
+                leftLines = leftLines.Append(null);
+            }
+
+            this.leftGapGenerator.ShowGaps(leftLines);
+            this.rightGapGenerator.ShowGaps(rightLines);
+        }
+
+        /// <summary>
         /// Swaps the files when the Swap button or menu item is clicked.
         /// </summary>
         /// <param name="sender">The button or menu item that raised the event.</param>
@@ -623,6 +735,16 @@ namespace CodeDiffStudio
         private async void Swap_Click(object sender, RoutedEventArgs e)
         {
             await this.SwapFilesAsync();
+        }
+
+        /// <summary>
+        /// Turns synchronized scrolling on or off.
+        /// </summary>
+        /// <param name="sender">The menu item that raised the event.</param>
+        /// <param name="e">The click event data.</param>
+        private void SynchronizeScrolling_Click(object sender, RoutedEventArgs e)
+        {
+            this.scrollSynchronizer.IsEnabled = this.SynchronizeScrollingMenuItem.IsChecked;
         }
 
         /// <summary>
