@@ -15,7 +15,7 @@ namespace CodeDiffStudio.Tests
             FileComparer comparer =
                 new FileComparer();
 
-            const int lineCount = 1000;
+            const int lineCount = 5001;
             string text = string.Concat(Enumerable.Repeat("Same line\r\n", lineCount));
 
             ComparisonResults results = comparer.CompareText(text, text);
@@ -32,9 +32,9 @@ namespace CodeDiffStudio.Tests
         /// <param name="originalCount">The number of original lines.</param>
         /// <param name="newCount">The number of new lines.</param>
         [TestMethod]
-        [DataRow(999, 999)]
-        [DataRow(499, 1999)]
-        [DataRow(1999, 499)]
+        [DataRow(5000, 5000)]
+        [DataRow(1666, 15002)]
+        [DataRow(15002, 1666)]
         public void LineTableAtLimitIsAccepted(
             int originalCount,
             int newCount)
@@ -119,8 +119,8 @@ namespace CodeDiffStudio.Tests
         /// <param name="originalCount">The number of original lines.</param>
         /// <param name="newCount">The number of new lines.</param>
         [TestMethod]
-        [DataRow(1000, 999)]
-        [DataRow(999, 1000)]
+        [DataRow(5001, 5000)]
+        [DataRow(5000, 5001)]
         public void OversizedLineTableIsRejected(
             int originalCount,
             int newCount)

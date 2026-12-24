@@ -52,6 +52,31 @@ namespace CodeDiffStudio.Tests
         }
 
         /// <summary>
+        /// Verifies that a comparison stops when it is cancelled partway through. These lines take
+        /// far longer to compare than the 50 milliseconds before cancellation.
+        /// </summary>
+        [TestMethod]
+        public void CancellationDuringComparisonStopsIt()
+        {
+            string originalText = string.Concat(Enumerable.Repeat(new string('a', 990) + "\n", 1000));
+            string newText = string.Concat(Enumerable.Repeat(new string('b', 990) + "\n", 1000));
+
+            using CancellationTokenSource cancellationSource =
+                new CancellationTokenSource();
+
+            FileComparer comparer =
+                new FileComparer();
+
+            cancellationSource.CancelAfter(50);
+
+            Assert.ThrowsExactly<OperationCanceledException>(
+                () => comparer.CompareText(
+                    originalText,
+                    newText,
+                    cancellationSource.Token));
+        }
+
+        /// <summary>
         /// Verifies exact line-ending comparison with an uncancelled token.
         /// </summary>
         [TestMethod]
