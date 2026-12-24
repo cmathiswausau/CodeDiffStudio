@@ -135,10 +135,11 @@ ComparisonLimits defines every size limit once:
 - MaximumFileBytes: 1 MiB per file, checked before decoding.
 - MaximumLineLength: 65,536 UTF-16 code units per decoded line,
   excluding its line ending.
-- MaximumMatchingCells: 1,000,000 cells for a matching table. The line
-  table is rejected above this size. Character comparison above this size
-  falls back to one changed range found from the matching prefix and
-  suffix.
+- MaximumLineMatchingCells: 25,010,001 cells for the line-matching table,
+  which allows 5,000 lines in each file. Larger pairs are rejected.
+- MaximumCharacterMatchingCells: 1,000,000 cells for each changed line's
+  character table. Longer lines fall back to one changed range found from
+  the matching prefix and suffix.
 
 Ordinally identical text skips the line-matching table. See
 COMPARISON_LIMITS_VERIFICATION.md for measurements.
@@ -216,6 +217,9 @@ converted into ordinary file-access messages.
   start, middle and end, for empty files and repeated lines; text stays
   exact; off-screen gaps are measured and removed; the caret moves past
   gaps; and the stripes match the kind of difference.
+- MainWindowCancellationTests (UiTests): Esc during an active Open or
+  Refresh comparison keeps the previous files and result, a late result is
+  ignored, and the operation works again afterward.
 - MainWindowScrollTests (UiTests): panes scroll together in both
   directions, up to both ends and for unequal files; one scroll moves each
   pane once; the menu item turns it off and on; navigation keeps the panes
@@ -230,7 +234,7 @@ show it off-screen, to measure lines, scroll or draw it to a picture. Tests
 load files through the internal `LoadFileAsync` (the part of Open after
 the picker), and asynchronous tests run inside `UiTest.Run`, which keeps
 the WPF dispatcher working until the test finishes. Keyboard shortcuts
-(F5, F7, Esc, Ctrl+Tab, Ctrl+Shift+Tab), paste, drag-and-drop, the file
+(F5, F7, Ctrl+Tab, Ctrl+Shift+Tab), paste, drag-and-drop, the file
 picker, the sideways mouse wheel, resizing and on-screen layout are still checked by hand. Builds
 and both test projects run through the Windows CI workflow.
 

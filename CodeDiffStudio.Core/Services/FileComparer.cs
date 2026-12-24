@@ -196,7 +196,7 @@ namespace CodeDiffStudio.Core
                 ((long)originalText.Length + 1) *
                 ((long)newText.Length + 1);
 
-            if (matchingCells > ComparisonLimits.MaximumMatchingCells)
+            if (matchingCells > ComparisonLimits.MaximumCharacterMatchingCells)
             {
                 return this.BuildCharacterFallback(
                     originalText,
@@ -519,7 +519,7 @@ namespace CodeDiffStudio.Core
                 ((long)originalLines.Length + 1) *
                 ((long)newLines.Length + 1);
 
-            if (matchingCells > ComparisonLimits.MaximumMatchingCells)
+            if (matchingCells > ComparisonLimits.MaximumLineMatchingCells)
             {
                 throw new ComparisonLimitExceededException();
             }
