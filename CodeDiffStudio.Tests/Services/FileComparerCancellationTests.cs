@@ -17,8 +17,8 @@ namespace CodeDiffStudio.Tests
 
             cancellationSource.Cancel();
 
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = { "Original" };
             string[] newLines = { "Changed" };
@@ -41,13 +41,38 @@ namespace CodeDiffStudio.Tests
 
             cancellationSource.Cancel();
 
-            CodeDiffStudio.Core.IFileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            IFileComparer comparer =
+                new FileComparer();
 
             Assert.ThrowsExactly<OperationCanceledException>(
                 () => comparer.CompareText(
                     string.Empty,
                     string.Empty,
+                    cancellationSource.Token));
+        }
+
+        /// <summary>
+        /// Verifies that a comparison stops when it is cancelled partway through. These lines take
+        /// far longer to compare than the 50 milliseconds before cancellation.
+        /// </summary>
+        [TestMethod]
+        public void CancellationDuringComparisonStopsIt()
+        {
+            string originalText = string.Concat(Enumerable.Repeat(new string('a', 990) + "\n", 1000));
+            string newText = string.Concat(Enumerable.Repeat(new string('b', 990) + "\n", 1000));
+
+            using CancellationTokenSource cancellationSource =
+                new CancellationTokenSource();
+
+            FileComparer comparer =
+                new FileComparer();
+
+            cancellationSource.CancelAfter(50);
+
+            Assert.ThrowsExactly<OperationCanceledException>(
+                () => comparer.CompareText(
+                    originalText,
+                    newText,
                     cancellationSource.Token));
         }
 
@@ -60,10 +85,10 @@ namespace CodeDiffStudio.Tests
             using CancellationTokenSource cancellationSource =
                 new CancellationTokenSource();
 
-            CodeDiffStudio.Core.IFileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            IFileComparer comparer =
+                new FileComparer();
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(
                     "First\r\nLast",
                     "First\nLast",

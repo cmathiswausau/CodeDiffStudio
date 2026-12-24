@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace CodeDiffStudio.Core
 {
     /// <summary>
@@ -18,17 +20,15 @@ namespace CodeDiffStudio.Core
             ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
             cancellationToken.ThrowIfCancellationRequested();
 
-            using System.IO.FileStream stream = new System.IO.FileStream(
+            using FileStream stream = new FileStream(
                 filePath,
-                System.IO.FileMode.Open,
-                System.IO.FileAccess.Read,
-                System.IO.FileShare.Read,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
                 4096,
-                System.IO.FileOptions.Asynchronous | System.IO.FileOptions.SequentialScan);
+                FileOptions.Asynchronous | FileOptions.SequentialScan);
 
-            const long maximumFileBytes = 1024 * 1024;
-
-            if (stream.Length > maximumFileBytes)
+            if (stream.Length > ComparisonLimits.MaximumFileBytes)
             {
                 throw new TextFileSizeLimitExceededException();
             }
@@ -50,13 +50,13 @@ namespace CodeDiffStudio.Core
                 byteCount += bytesRead;
             }
 
-            (System.Text.Encoding encoding, int preambleLength) =
+            (Encoding encoding, int preambleLength) =
             this.GetStrictEncoding(header, byteCount);
 
             bool hasByteOrderMark = preambleLength > 0;
             stream.Position = preambleLength;
 
-            using System.IO.StreamReader reader = new System.IO.StreamReader(
+            using StreamReader reader = new StreamReader(
                 stream,
                 encoding,
                 detectEncodingFromByteOrderMarks: false);
@@ -81,7 +81,7 @@ namespace CodeDiffStudio.Core
         /// <param name="header">The first bytes of the file.</param>
         /// <param name="byteCount">The number of bytes available in the header.</param>
         /// <returns>The decoder and the length of the detected BOM.</returns>
-        private (System.Text.Encoding Encoding, int PreambleLength) GetStrictEncoding(
+        private (Encoding Encoding, int PreambleLength) GetStrictEncoding(
             byte[] header,
             int byteCount)
         {
@@ -90,36 +90,36 @@ namespace CodeDiffStudio.Core
                 if (header[0] == 0x00 && header[1] == 0x00 &&
                     header[2] == 0xFE && header[3] == 0xFF)
                 {
-                    return (new System.Text.UTF32Encoding(true, false, true), 4);
+                    return (new UTF32Encoding(true, false, true), 4);
                 }
 
                 if (header[0] == 0xFF && header[1] == 0xFE &&
                     header[2] == 0x00 && header[3] == 0x00)
                 {
-                    return (new System.Text.UTF32Encoding(false, false, true), 4);
+                    return (new UTF32Encoding(false, false, true), 4);
                 }
             }
 
             if (byteCount >= 3 &&
                 header[0] == 0xEF && header[1] == 0xBB && header[2] == 0xBF)
             {
-                return (new System.Text.UTF8Encoding(false, true), 3);
+                return (new UTF8Encoding(false, true), 3);
             }
 
             if (byteCount >= 2)
             {
                 if (header[0] == 0xFE && header[1] == 0xFF)
                 {
-                    return (new System.Text.UnicodeEncoding(true, false, true), 2);
+                    return (new UnicodeEncoding(true, false, true), 2);
                 }
 
                 if (header[0] == 0xFF && header[1] == 0xFE)
                 {
-                    return (new System.Text.UnicodeEncoding(false, false, true), 2);
+                    return (new UnicodeEncoding(false, false, true), 2);
                 }
             }
 
-            return (new System.Text.UTF8Encoding(false, true), 0);
+            return (new UTF8Encoding(false, true), 0);
         }
 
         /// <summary>
@@ -138,7 +138,6 @@ namespace CodeDiffStudio.Core
             string text,
             CancellationToken cancellationToken)
         {
-            const int maximumLineLength = 65_536;
             LineEndingStyle detectedStyle = LineEndingStyle.None;
             int lineStart = 0;
             int lineNumber = 1;
@@ -167,7 +166,7 @@ namespace CodeDiffStudio.Core
                 }
                 else
                 {
-                    if (index - lineStart >= maximumLineLength)
+                    if (index - lineStart >= ComparisonLimits.MaximumLineLength)
                     {
                         throw new TextFileLineLengthLimitExceededException(lineNumber);
                     }

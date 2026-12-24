@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 
@@ -47,7 +48,7 @@ namespace CodeDiffStudio
                 return fullPath;
             }
 
-            string root = System.IO.Path.GetPathRoot(fullPath) ?? string.Empty;
+            string root = Path.GetPathRoot(fullPath) ?? string.Empty;
             string[] parts = fullPath[root.Length..].Split(
                 new[] { '\\', '/' },
                 StringSplitOptions.RemoveEmptyEntries);
@@ -68,14 +69,14 @@ namespace CodeDiffStudio
                         .Append(markers)
                         .Concat(parts.Skip(firstHidden + hiddenCount)));
 
-                return System.IO.Path.Combine(root, relativePath);
+                return Path.Combine(root, relativePath);
             }
 
             for (int hiddenCount = 1; hiddenCount <= folderCount; hiddenCount++)
             {
                 string markers = string.Join("\\", Enumerable.Repeat("..", hiddenCount));
 
-                if (!Fits(System.IO.Path.Combine(root, markers, fileName)))
+                if (!Fits(Path.Combine(root, markers, fileName)))
                 {
                     break;
                 }

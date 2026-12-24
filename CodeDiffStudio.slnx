@@ -1,8 +1,11 @@
 <Solution>
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
   </Folder>
   <Project Path="CodeDiffStudio.Core/CodeDiffStudio.Core.csproj" />
   <Project Path="CodeDiffStudio.Tests/CodeDiffStudio.Tests.csproj" />
+  <Project Path="CodeDiffStudio.UiTests/CodeDiffStudio.UiTests.csproj" />
   <Project Path="CodeDiffStudio/CodeDiffStudio.csproj" />
 </Solution>

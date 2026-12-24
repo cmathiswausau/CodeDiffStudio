@@ -34,15 +34,15 @@ namespace CodeDiffStudio.Tests
             int newStart,
             int newCount)
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(originalText, newText);
 
             Assert.AreEqual(1, results.DifferenceBlocks.Count);
 
-            CodeDiffStudio.Core.DifferenceBlock block =
+            DifferenceBlock block =
                 results.DifferenceBlocks[0];
 
             Assert.AreEqual(originalStart, block.OriginalStartIndex);
@@ -58,17 +58,17 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void UnchangedLinesSeparateOrderedBlocks()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(
                     "A\nB\nC\nD\n",
                     "A\nX\nB\nC\nY\n");
 
             Assert.AreEqual(2, results.DifferenceBlocks.Count);
 
-            CodeDiffStudio.Core.DifferenceBlock first =
+            DifferenceBlock first =
                 results.DifferenceBlocks[0];
 
             Assert.AreEqual(1, first.OriginalStartIndex);
@@ -76,7 +76,7 @@ namespace CodeDiffStudio.Tests
             Assert.AreEqual(1, first.NewStartIndex);
             Assert.AreEqual(1, first.NewLineCount);
 
-            CodeDiffStudio.Core.DifferenceBlock second =
+            DifferenceBlock second =
                 results.DifferenceBlocks[1];
 
             Assert.AreEqual(3, second.OriginalStartIndex);
@@ -97,10 +97,10 @@ namespace CodeDiffStudio.Tests
         [DataRow("Café 日本語 😀\r\nLast")]
         public void IdenticalInputsHaveNoBlocks(string text)
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(text, text);
 
             Assert.AreEqual(0, results.DifferenceBlocks.Count);
