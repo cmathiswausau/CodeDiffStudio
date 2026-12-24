@@ -33,24 +33,24 @@ namespace CodeDiffStudio.Tests
             int newStart,
             int newLength)
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(originalText, newText);
 
             Assert.AreEqual(1, results.LineDifferences.Count);
 
-            CodeDiffStudio.Core.LineDifference line =
+            LineDifference line =
                 results.LineDifferences[0];
 
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Modified,
+                DifferenceType.Modified,
                 line.DifferenceType);
 
             Assert.AreEqual(1, line.CharacterDifferences.Count);
 
-            CodeDiffStudio.Core.CharacterDifference difference =
+            CharacterDifference difference =
                 line.CharacterDifferences[0];
 
             Assert.AreEqual(originalStart, difference.OriginalStartIndex);
@@ -65,13 +65,13 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void MatchingTextSeparatesCharacterRanges()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText("aXbYc", "aPbQc");
 
-            IReadOnlyList<CodeDiffStudio.Core.CharacterDifference> differences =
+            IReadOnlyList<CharacterDifference> differences =
                 results.LineDifferences[0].CharacterDifferences;
 
             Assert.AreEqual(2, differences.Count);
@@ -100,10 +100,10 @@ namespace CodeDiffStudio.Tests
             string originalText,
             string newText)
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(originalText, newText);
 
             Assert.AreEqual(1, results.LineDifferences.Count);
@@ -130,26 +130,26 @@ namespace CodeDiffStudio.Tests
             string prefix = new string('a', 25_000);
             string suffix = new string('b', 25_000);
 
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.CompareText(
                     prefix + originalMiddle + suffix,
                     prefix + newMiddle + suffix);
 
             Assert.AreEqual(1, results.LineDifferences.Count);
 
-            CodeDiffStudio.Core.LineDifference line =
+            LineDifference line =
                 results.LineDifferences[0];
 
             Assert.AreEqual(
-                CodeDiffStudio.Core.DifferenceType.Modified,
+                DifferenceType.Modified,
                 line.DifferenceType);
 
             Assert.AreEqual(1, line.CharacterDifferences.Count);
 
-            CodeDiffStudio.Core.CharacterDifference difference =
+            CharacterDifference difference =
                 line.CharacterDifferences[0];
 
             Assert.AreEqual(prefix.Length, difference.OriginalStartIndex);

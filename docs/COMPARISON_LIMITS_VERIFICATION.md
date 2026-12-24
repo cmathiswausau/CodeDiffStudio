@@ -1,10 +1,12 @@
 # Comparison limits and responsiveness verification
 
+**Updated December 24, 2026:** the line limit is now 5,000 lines in each file. See [Raised line limit](#raised-line-limit-december-24-2026). The verification and measurements before that section used the earlier 999-line limit.
+
 December 13, 2026. Evidence for [issue #24](https://github.com/cmathiswausau/CodeDiffStudio/issues/24) from the `feature/issue-24-line-table-limit` branch at `f82ab6b` with the working-tree cancellation and file-byte limit changes.
 
 ## Current behavior
 
-- The line-matching table is limited to 1,000,000 cells, counting the extra row and column. The comparer checks the product before allocation and rejects pairs above the limit. A pair with 999 lines on each side can use exactly 1,000,000 cells.
+- The line-matching table is limited to 25,010,001 cells, counting the extra row and column. The comparer checks the product before allocation and rejects pairs above the limit. A pair with 5,000 lines on each side uses exactly 25,010,001 cells.
 - Ordinally identical text takes a separate path that preserves every display row and skips the matching table. Line endings and the final newline still participate in equality.
 - Character matching has its own 1,000,000-cell limit per line pair. Above that limit the comparer uses matching prefixes and suffixes to report a single changed range.
 - Open and Refresh compare on a worker thread. Esc requests cancellation after the file picker has closed. The app allows one operation at a time and checks cancellation again before replacing snapshots and panes.
@@ -46,3 +48,29 @@ The 1 MiB fixture shows that this size can fit comfortably with short lines on t
 ## WPF Open and Refresh verification of reader limits
 
 An isolated WPF probe called the normal Refresh method with a file over 1 MiB and then with a file containing an oversized third line. Both were rejected. The previously displayed text and summary stayed visible, and the status identified the affected path and the applicable limit. Retrying with valid text updated the pane and cleared the error. In a separate WPF probe, Open Right rejected both a file one byte over the cap and a file with an oversized third line. Each error named the selected file and its limit. The previous text, line 3 highlight, and one-difference summary stayed visible. A valid replacement opened and cleared the error.
+
+## Raised line limit, December 24, 2026
+
+Part of [issue #21](https://github.com/cmathiswausau/CodeDiffStudio/issues/21). The line-matching table and the per-line character table shared one limit. They now have separate limits: 25,010,001 cells for lines and 1,000,000 cells for the characters of one changed line, which is unchanged.
+
+Core timings with 2% of the lines changed, one run per size on the same machine:
+
+| Lines in each file | Time | Memory allocated |
+| ---: | ---: | ---: |
+| 998 | 7 ms | 4 MB |
+| 3,000 | 35 ms | 35 MB |
+| 5,000 | 100 ms | 97 MB |
+| 10,000 (above the limit) | 382 ms | 385 MB |
+
+WPF Refresh in an 800 × 450 DIP window, five measured refreshes after two warmups, until the dispatcher was idle:
+
+| Fixture | 998 lines, median | 4,950 lines, median | 4,950 lines, slowest |
+| --- | ---: | ---: | ---: |
+| 2% of lines changed | 11 ms | 147 ms | 177 ms |
+| 2% of lines added | 11 ms | 103 ms | 125 ms |
+| Every other line removed | 62 ms | 673 ms | 755 ms |
+
+- The 100 ms Refresh target still applies to the original fixtures, not to files near the new limit.
+- Scrolling cost was about the same at both sizes.
+- Memory is the reason the limit is not higher, because the table grows with left lines × right lines. [Issue #94](https://github.com/cmathiswausau/CodeDiffStudio/issues/94) covers a method that does not need the full table.
+- Automated tests now cover pressing Esc during an active Open or Refresh comparison, ignoring a result that arrives after cancellation, and stopping the comparer partway through.

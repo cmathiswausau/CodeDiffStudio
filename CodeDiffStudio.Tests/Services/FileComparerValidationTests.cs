@@ -12,13 +12,13 @@ namespace CodeDiffStudio.Tests
         [TestMethod]
         public void IdenticalTextAboveLineTableLimitPreservesDisplayRows()
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
-            const int lineCount = 1000;
+            const int lineCount = 5001;
             string text = string.Concat(Enumerable.Repeat("Same line\r\n", lineCount));
 
-            CodeDiffStudio.Core.ComparisonResults results = comparer.CompareText(text, text);
+            ComparisonResults results = comparer.CompareText(text, text);
 
             Assert.IsTrue(results.AreIdentical);
             Assert.AreEqual(lineCount, results.DisplayRows.Count);
@@ -32,15 +32,15 @@ namespace CodeDiffStudio.Tests
         /// <param name="originalCount">The number of original lines.</param>
         /// <param name="newCount">The number of new lines.</param>
         [TestMethod]
-        [DataRow(999, 999)]
-        [DataRow(499, 1999)]
-        [DataRow(1999, 499)]
+        [DataRow(5000, 5000)]
+        [DataRow(1666, 15002)]
+        [DataRow(15002, 1666)]
         public void LineTableAtLimitIsAccepted(
             int originalCount,
             int newCount)
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = new string[originalCount];
             string[] newLines = new string[newCount];
@@ -48,7 +48,7 @@ namespace CodeDiffStudio.Tests
             Array.Fill(originalLines, "Same");
             Array.Fill(newLines, "Same");
 
-            CodeDiffStudio.Core.ComparisonResults results =
+            ComparisonResults results =
                 comparer.Compare(originalLines, newLines);
 
             Assert.AreEqual(
@@ -69,8 +69,8 @@ namespace CodeDiffStudio.Tests
         [DataRow(false)]
         public void NullLineArrayIdentifiesParameter(bool useNullOriginal)
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[]? originalLines = useNullOriginal
                 ? null
@@ -98,8 +98,8 @@ namespace CodeDiffStudio.Tests
         [DataRow(false)]
         public void NullTextIdentifiesParameter(bool useNullOriginal)
         {
-            CodeDiffStudio.Core.IFileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            IFileComparer comparer =
+                new FileComparer();
 
             string? originalText = useNullOriginal ? null : string.Empty;
             string? newText = useNullOriginal ? string.Empty : null;
@@ -119,14 +119,14 @@ namespace CodeDiffStudio.Tests
         /// <param name="originalCount">The number of original lines.</param>
         /// <param name="newCount">The number of new lines.</param>
         [TestMethod]
-        [DataRow(1000, 999)]
-        [DataRow(999, 1000)]
+        [DataRow(5001, 5000)]
+        [DataRow(5000, 5001)]
         public void OversizedLineTableIsRejected(
             int originalCount,
             int newCount)
         {
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            FileComparer comparer =
+                new FileComparer();
 
             string[] originalLines = new string[originalCount];
             string[] newLines = new string[newCount];
@@ -134,7 +134,7 @@ namespace CodeDiffStudio.Tests
             Array.Fill(originalLines, "Original");
             Array.Fill(newLines, "Changed");
 
-            Assert.ThrowsExactly<CodeDiffStudio.Core.ComparisonLimitExceededException>(
+            Assert.ThrowsExactly<ComparisonLimitExceededException>(
                 () => comparer.Compare(originalLines, newLines));
         }
     }
