@@ -1,8 +1,7 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for the character highlights, line symbols, legend and alignment gaps
-in issue #15. It does not mark the full v0.1 scope complete.
+date for synchronized scrolling in issue #17. It does not mark the full v0.1 scope complete.
 
 ## Project boundaries
 
@@ -97,6 +96,19 @@ height, so the generator measures every line that has a gap or just lost
 one. Gaps are gray, with stripes beside them that show whether the other
 file has added (green) or removed (red) lines. A text selection on a line
 with a gap also covers the gap, because AvalonEdit draws it.
+
+`Rendering/ScrollSynchronizer` keeps both panes at the same scroll
+position. The pane that scrolled last leads and the other follows; a flag
+stops the follower's own scroll event from starting another move. This
+relies on both panes being equally tall, so the gaps also cover a final
+empty line that only one file has, and both panes always show a horizontal
+scroll bar. Sideways, AvalonEdit lets a pane scroll only as far as its
+longest visible line, so a pane with shorter lines waits at its end
+without pulling the other back. View > Synchronized Scrolling turns this
+off and on for the session; turning it on lines the panes up again. While
+it is on, difference navigation scrolls only a pane that has lines in the
+block. WPF has no event for a mouse wheel that moves sideways, so
+MainWindow handles that Windows message itself.
 
 The editor panes are read-only. Inside a pane, Tab is AvalonEdit's
 indent key, so it does not move focus; Ctrl+Tab and Ctrl+Shift+Tab leave
@@ -204,24 +216,27 @@ converted into ordinary file-access messages.
   start, middle and end, for empty files and repeated lines; text stays
   exact; off-screen gaps are measured and removed; the caret moves past
   gaps; and the stripes match the kind of difference.
+- MainWindowScrollTests (UiTests): panes scroll together in both
+  directions, up to both ends and for unequal files; one scroll moves each
+  pane once; the menu item turns it off and on; navigation keeps the panes
+  together; and a single file scrolls beside an empty pane.
 
 UI tests run one at a time. Most never show the window. The focus tests
 in MainWindowPaneTests show it off-screen because keyboard focus needs a
 shown window, and they move focus directly rather than sending key
-presses. The tests in MainWindowGapTests and the drawing tests in
-MainWindowHighlightTests and MainWindowMarkerTests also show it
-off-screen, to measure lines or draw it to a picture. Tests
+presses. The tests in MainWindowGapTests and MainWindowScrollTests and the
+drawing tests in MainWindowHighlightTests and MainWindowMarkerTests also
+show it off-screen, to measure lines, scroll or draw it to a picture. Tests
 load files through the internal `LoadFileAsync` (the part of Open after
 the picker), and asynchronous tests run inside `UiTest.Run`, which keeps
 the WPF dispatcher working until the test finishes. Keyboard shortcuts
 (F5, F7, Esc, Ctrl+Tab, Ctrl+Shift+Tab), paste, drag-and-drop, the file
-picker, resizing and on-screen layout are still checked by hand. Builds
+picker, the sideways mouse wheel, resizing and on-screen layout are still checked by hand. Builds
 and both test projects run through the Windows CI workflow.
 
 ## Remaining work
 
-- Synchronized scrolling (issue #17) remains part of the interface work in
-  issue #22.
+- The v0.1 acceptance review of the interface work remains in issue #22.
 
 ## Story ownership and verification plan
 
@@ -234,7 +249,7 @@ It does not claim that every acceptance criterion is implemented or tested.
 | #14 Side-by-side display | MainWindow and editor panes | WPF checks for read-only content, resizing, and keyboard access. |
 | #15 Highlight differences | FileComparer, ComparisonResults, LineDifference, WPF highlighting | Automated comparison fixtures; WPF checks for added, removed, and modified lines. Automated UI tests for character highlights, line symbols, the legend and alignment gaps. |
 | #16 Navigate differences | DifferenceBlocks and WPF navigation | Automated block ordering and boundary tests; WPF checks for F7, Shift+F7, wrapping, and selection kept after Swap. |
-| #17 Line numbers and synchronized scrolling | Editor panes and WPF scrolling | WPF checks for line numbers, alignment, and scrolling with unequal file lengths. Synchronization remains unfinished. |
+| #17 Line numbers and synchronized scrolling | Editor panes, ScrollSynchronizer and WPF scrolling | WPF checks for line numbers and the sideways mouse wheel. Automated UI tests for alignment, scrolling with unequal file lengths, and turning synchronization off and on. |
 | #18 Identical/different status | FileComparer, ComparisonResults, MainWindow | Automated equality and summary tests; WPF checks after Open, Refresh, and Swap. |
 | #19 Clear errors | TextFileReader and MainWindow error handling | Automated failure tests; WPF checks for readable messages, recovery, and preservation of the previous comparison. |
 
