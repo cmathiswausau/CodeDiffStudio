@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- The release this code belongs to. Change it when work on the next release starts. -->
+    <Version>0.1.0</Version>
   </PropertyGroup>
 
   <!-- Release builds (CI) fail on any compiler or StyleCop warning. Debug builds keep them as warnings. -->

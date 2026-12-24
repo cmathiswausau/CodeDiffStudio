@@ -1,7 +1,8 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for synchronized scrolling in issue #17. It does not mark the full v0.1 scope complete.
+date for the v0.1 release. The v0.1 acceptance results are recorded in
+issues #21 and #22.
 
 ## Project boundaries
 
@@ -250,14 +251,9 @@ announcements, paste, drag-and-drop, the file
 picker, the sideways mouse wheel, resizing and on-screen layout are still checked by hand. Builds
 and both test projects run through the Windows CI workflow.
 
-## Remaining work
-
-- The v0.1 acceptance review of the interface work remains in issue #22.
-
 ## Story ownership and verification plan
 
-This mapping identifies responsibility and planned verification.
-It does not claim that every acceptance criterion is implemented or tested.
+This mapping identifies responsibility and how each story is verified.
 
 | Story | Owning components | Verification approach |
 | --- | --- | --- |
