@@ -147,6 +147,14 @@
                     InputGestureText="F5"
                     Click="Refresh_Click" />
             </MenuItem>
+            <MenuItem Header="_View">
+                <MenuItem
+                    x:Name="SynchronizeScrollingMenuItem"
+                    Header="_Synchronized Scrolling"
+                    IsCheckable="True"
+                    IsChecked="True"
+                    Click="SynchronizeScrolling_Click" />
+            </MenuItem>
             <MenuItem Header="_Tools">
                 <MenuItem
                     x:Name="SwapMenuItem"
@@ -290,7 +298,7 @@
             IsReadOnly="True"
             ShowLineNumbers="True"
             WordWrap="False"
-            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollBarVisibility="Visible"
             VerticalScrollBarVisibility="Auto" />
         <avalonEdit:TextEditor
             x:Name="RightFileContents"
@@ -302,7 +310,7 @@
             IsReadOnly="True"
             ShowLineNumbers="True"
             WordWrap="False"
-            HorizontalScrollBarVisibility="Auto"
+            HorizontalScrollBarVisibility="Visible"
             VerticalScrollBarVisibility="Auto" />
         <StackPanel
             Grid.Row="3"
