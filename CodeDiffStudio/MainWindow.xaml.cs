@@ -1,6 +1,15 @@
+using System.IO;
+using System.Text;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using CodeDiffStudio.Core;
+using CodeDiffStudio.Rendering;
+using ICSharpCode.AvalonEdit;
+using ICSharpCode.AvalonEdit.Document;
 
 namespace CodeDiffStudio
 {
@@ -10,64 +19,578 @@ namespace CodeDiffStudio
     public partial class MainWindow : Window
     {
         /// <summary>
-        /// The path to the left file.
+        /// The Windows message sent when a mouse wheel is tilted or scrolled sideways.
         /// </summary>
-        private string? leftFilePath;
+        private const int HorizontalWheelMessage = 0x020E;
 
         /// <summary>
-        /// Text for the left side, or null if unavailable.
+        /// Compares the loaded file text.
         /// </summary>
-        private string? leftText;
+        private readonly IFileComparer fileComparer;
 
         /// <summary>
-        /// Path to the file on the right side of the comparison.
+        /// Draws difference backgrounds in the left editor.
         /// </summary>
-        /// <remarks>Null when no right-side file is selected.</remarks>
-        private string? rightFilePath;
+        private readonly LineDifferenceBackgroundRenderer leftBackgroundRenderer =
+            new LineDifferenceBackgroundRenderer();
 
         /// <summary>
-        /// The text displayed on the right side.
+        /// Shows gaps in the left editor where only the right file has lines.
         /// </summary>
-        private string? rightText;
+        private readonly AlignmentGapGenerator leftGapGenerator;
+
+        /// <summary>
+        /// Shows difference symbols beside the left editor's lines.
+        /// </summary>
+        private readonly DifferenceMarkerMargin leftMarkerMargin =
+            new DifferenceMarkerMargin(DifferenceBrushes.AddedGapStripes);
+
+        /// <summary>
+        /// Draws difference backgrounds in the right editor.
+        /// </summary>
+        private readonly LineDifferenceBackgroundRenderer rightBackgroundRenderer =
+            new LineDifferenceBackgroundRenderer();
+
+        /// <summary>
+        /// Shows gaps in the right editor where only the left file has lines.
+        /// </summary>
+        private readonly AlignmentGapGenerator rightGapGenerator;
+
+        /// <summary>
+        /// Shows difference symbols beside the right editor's lines.
+        /// </summary>
+        private readonly DifferenceMarkerMargin rightMarkerMargin =
+            new DifferenceMarkerMargin(DifferenceBrushes.RemovedGapStripes);
+
+        /// <summary>
+        /// Keeps both editors at the same scroll position.
+        /// </summary>
+        private readonly ScrollSynchronizer scrollSynchronizer;
+
+        /// <summary>
+        /// Reads the selected text files.
+        /// </summary>
+        private readonly ITextFileReader textFileReader;
+
+        /// <summary>
+        /// Tracks the selected block. A value of -1 means no block is selected.
+        /// </summary>
+        private int currentDifferenceIndex = -1;
+
+        /// <summary>
+        /// Contains the ordered blocks from the most recent successful comparison.
+        /// </summary>
+        private IReadOnlyList<DifferenceBlock> differenceBlocks =
+            Array.Empty<DifferenceBlock>();
+
+        /// <summary>
+        /// Allows the current file operation to be cancelled.
+        /// </summary>
+        private CancellationTokenSource? fileOperationCancellation;
+
+        /// <summary>
+        /// Indicates whether a file-opening or refresh operation is running.
+        /// </summary>
+        private bool isFileOperationRunning;
+
+        /// <summary>
+        /// Contains the summary of the most recent successful comparison.
+        /// </summary>
+        private string? lastComparisonSummary;
+
+        /// <summary>
+        /// Contains the successfully loaded left file.
+        /// </summary>
+        private FileSnapshot? leftSnapshot;
+
+        /// <summary>
+        /// Contains the successfully loaded right file.
+        /// </summary>
+        private FileSnapshot? rightSnapshot;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="MainWindow" /> class.
         /// </summary>
         public MainWindow()
+            : this(
+                new TextFileReader(),
+                new FileComparer())
         {
-            this.InitializeComponent();
         }
 
         /// <summary>
-        /// Handles the F5 refresh shortcut.
+        /// Initializes a new instance of the <see cref="MainWindow" /> class with the specified
+        /// file reader and comparer.
+        /// </summary>
+        /// <param name="textFileReader">The reader used to load text files.</param>
+        /// <param name="fileComparer">The service used to compare text.</param>
+        public MainWindow(
+            ITextFileReader textFileReader,
+            IFileComparer fileComparer)
+        {
+            ArgumentNullException.ThrowIfNull(textFileReader);
+            ArgumentNullException.ThrowIfNull(fileComparer);
+
+            this.textFileReader = textFileReader;
+            this.fileComparer = fileComparer;
+            this.InitializeComponent();
+
+            this.LeftFileContents.TextArea.TextView.BackgroundRenderers.Add(
+                this.leftBackgroundRenderer);
+
+            this.RightFileContents.TextArea.TextView.BackgroundRenderers.Add(
+                this.rightBackgroundRenderer);
+
+            this.leftGapGenerator = new AlignmentGapGenerator(this.LeftFileContents.TextArea.TextView);
+            this.rightGapGenerator = new AlignmentGapGenerator(this.RightFileContents.TextArea.TextView);
+            this.LeftFileContents.TextArea.TextView.ElementGenerators.Add(this.leftGapGenerator);
+            this.RightFileContents.TextArea.TextView.ElementGenerators.Add(this.rightGapGenerator);
+
+            // Position 1 is right after the line numbers.
+            this.LeftFileContents.TextArea.LeftMargins.Insert(1, this.leftMarkerMargin);
+            this.RightFileContents.TextArea.LeftMargins.Insert(1, this.rightMarkerMargin);
+
+            this.scrollSynchronizer = new ScrollSynchronizer(
+                this.LeftFileContents.TextArea.TextView,
+                this.RightFileContents.TextArea.TextView);
+
+            this.UpdateFileControls();
+        }
+
+        /// <summary>
+        /// Scrolls a pane sideways by the amount a mouse wheel reported.
+        /// </summary>
+        /// <param name="pane">The pane to scroll.</param>
+        /// <param name="wheelAmount">The amount to scroll. Positive moves to the right.</param>
+        internal static void ScrollSideways(TextEditor pane, int wheelAmount)
+        {
+            pane.ScrollToHorizontalOffset(Math.Max(0, pane.HorizontalOffset + wheelAmount));
+        }
+
+        /// <summary>
+        /// Loads a file into the pane and shows it after any comparison succeeds. Open uses this
+        /// after the picker closes, and tests call it directly with a path.
+        /// </summary>
+        /// <param name="paneSelection">The pane that receives the file.</param>
+        /// <param name="filePath">The full path of the file to load.</param>
+        /// <returns>A task that completes when the load finishes.</returns>
+        internal async Task LoadFileAsync(
+            PaneSelection paneSelection,
+            string filePath)
+        {
+            if (this.isFileOperationRunning)
+            {
+                return;
+            }
+
+            await this.RunFileOperationAsync(
+                "Open",
+                async token =>
+                {
+                    FileSnapshot snapshot =
+                        await this.textFileReader.ReadAsync(filePath, token);
+
+                    FileSnapshot? proposedLeft =
+                        paneSelection == PaneSelection.Left ? snapshot : this.leftSnapshot;
+                    FileSnapshot? proposedRight =
+                        paneSelection == PaneSelection.Right ? snapshot : this.rightSnapshot;
+
+                    ComparisonResults? results = null;
+                    if (proposedLeft is not null && proposedRight is not null)
+                    {
+                        results = await Task.Run(
+                            () => this.fileComparer.CompareText(proposedLeft.Text, proposedRight.Text, token),
+                            token);
+                    }
+
+                    token.ThrowIfCancellationRequested();
+
+                    this.leftSnapshot = proposedLeft;
+                    this.rightSnapshot = proposedRight;
+                    this.ShowFileInPane(paneSelection, snapshot);
+
+                    if (results is null)
+                    {
+                        this.ComparisonStatus.Text = "Open two files to compare.";
+                    }
+                    else
+                    {
+                        this.DisplayComparisonResults(results);
+                    }
+                },
+                ex =>
+                {
+                    if (ex is ComparisonLimitExceededException)
+                    {
+                        this.ShowFileError(
+                            filePath,
+                            "compare the selected file with the other pane",
+                            ex.Message);
+                    }
+                    else
+                    {
+                        this.ShowFileError(
+                            filePath,
+                            "open the file",
+                            FileErrorMessages.GetRecoveryInstruction(ex, false));
+                    }
+                });
+        }
+
+        /// <summary>
+        /// Selects the next or previous difference block and scrolls both panes to it. Navigation
+        /// wraps at either end of the comparison.
+        /// </summary>
+        /// <param name="direction">Use 1 for next or -1 for previous.</param>
+        internal void MoveToDifference(int direction)
+        {
+            int blockCount = this.differenceBlocks.Count;
+            if (this.isFileOperationRunning || blockCount == 0)
+            {
+                return;
+            }
+
+            if (this.currentDifferenceIndex < 0)
+            {
+                this.currentDifferenceIndex = direction < 0 ? blockCount - 1 : 0;
+            }
+            else
+            {
+                this.currentDifferenceIndex =
+                    (this.currentDifferenceIndex + direction + blockCount) % blockCount;
+            }
+
+            DifferenceBlock block =
+                this.differenceBlocks[this.currentDifferenceIndex];
+
+            // While the panes scroll together, move only one that has lines in this block. The
+            // other pane follows it.
+            bool scrollTogether = this.scrollSynchronizer.IsEnabled;
+            if (!scrollTogether || block.OriginalLineCount > 0)
+            {
+                this.LeftFileContents.ScrollToLine(
+                    Math.Min(block.OriginalStartIndex + 1, this.LeftFileContents.Document.LineCount));
+            }
+
+            if (!scrollTogether || block.OriginalLineCount == 0)
+            {
+                this.RightFileContents.ScrollToLine(
+                    Math.Min(block.NewStartIndex + 1, this.RightFileContents.Document.LineCount));
+            }
+
+            this.leftBackgroundRenderer.SelectedBlock =
+               (block.OriginalStartIndex + 1, block.OriginalLineCount);
+            this.rightBackgroundRenderer.SelectedBlock =
+                (block.NewStartIndex + 1, block.NewLineCount);
+
+            this.LeftFileContents.TextArea.TextView.InvalidateLayer(
+                ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
+            this.RightFileContents.TextArea.TextView.InvalidateLayer(
+                ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
+            this.UpdateDifferenceNavigation();
+            Announce(this.DifferencePosition);
+        }
+
+        /// <summary>
+        /// Reloads both selected files and displays the new comparison after it succeeds.
+        /// </summary>
+        /// <returns>A task that completes when the refresh finishes.</returns>
+        internal async Task RefreshFilesAsync()
+        {
+            if (this.isFileOperationRunning ||
+                this.leftSnapshot is not FileSnapshot leftFile ||
+                this.rightSnapshot is not FileSnapshot rightFile)
+            {
+                return;
+            }
+
+            string pathBeingRead = leftFile.FilePath;
+
+            await this.RunFileOperationAsync(
+                "Refresh",
+                async token =>
+                {
+                    FileSnapshot newLeftSnapshot =
+                        await this.textFileReader.ReadAsync(leftFile.FilePath, token);
+
+                    pathBeingRead = rightFile.FilePath;
+                    FileSnapshot newRightSnapshot =
+                        await this.textFileReader.ReadAsync(rightFile.FilePath, token);
+
+                    ComparisonResults results = await Task.Run(
+                        () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
+                        token);
+
+                    token.ThrowIfCancellationRequested();
+
+                    this.leftSnapshot = newLeftSnapshot;
+                    this.rightSnapshot = newRightSnapshot;
+                    this.LeftFileContents.Text = newLeftSnapshot.Text;
+                    this.RightFileContents.Text = newRightSnapshot.Text;
+
+                    this.DisplayComparisonResults(results);
+                },
+                ex =>
+                {
+                    if (ex is ComparisonLimitExceededException)
+                    {
+                        this.ShowFileError(
+                            $"{leftFile.FilePath}\n{rightFile.FilePath}",
+                            "refresh the comparison",
+                            ex.Message);
+                    }
+                    else
+                    {
+                        this.ShowFileError(
+                            pathBeingRead,
+                            "reload the file",
+                            FileErrorMessages.GetRecoveryInstruction(ex, true));
+                    }
+                });
+        }
+
+        /// <summary>
+        /// Exchanges the left and right files. When both panes have files, the comparison is
+        /// recomputed in the new direction. When only one pane has a file, it moves to the other
+        /// pane. Files on disk are not read or changed.
+        /// </summary>
+        /// <returns>A task that completes when the swap finishes.</returns>
+        internal async Task SwapFilesAsync()
+        {
+            if (this.isFileOperationRunning ||
+                (this.leftSnapshot is null && this.rightSnapshot is null))
+            {
+                return;
+            }
+
+            FileSnapshot? newLeftSnapshot = this.rightSnapshot;
+            FileSnapshot? newRightSnapshot = this.leftSnapshot;
+
+            if (newLeftSnapshot is null || newRightSnapshot is null)
+            {
+                this.leftSnapshot = newLeftSnapshot;
+                this.rightSnapshot = newRightSnapshot;
+                this.ShowFileInPane(PaneSelection.Left, newLeftSnapshot);
+                this.ShowFileInPane(PaneSelection.Right, newRightSnapshot);
+                this.ComparisonStatus.Text = "Open two files to compare.";
+                this.UpdateFileControls();
+                return;
+            }
+
+            int differenceToRestore = -1;
+
+            await this.RunFileOperationAsync(
+                "Swap",
+                async token =>
+                {
+                    ComparisonResults results = await Task.Run(
+                        () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
+                        token);
+
+                    token.ThrowIfCancellationRequested();
+
+                    this.leftSnapshot = newLeftSnapshot;
+                    this.rightSnapshot = newRightSnapshot;
+                    this.ShowFileInPane(PaneSelection.Left, newLeftSnapshot);
+                    this.ShowFileInPane(PaneSelection.Right, newRightSnapshot);
+                    differenceToRestore = this.currentDifferenceIndex;
+                    this.DisplayComparisonResults(results);
+                },
+                ex =>
+                {
+                    this.ShowFileError(
+                        $"{newLeftSnapshot.FilePath}\n{newRightSnapshot.FilePath}",
+                        "compare the swapped files",
+                        ex.Message);
+                });
+
+            if (differenceToRestore >= 0 &&
+                differenceToRestore < this.differenceBlocks.Count)
+            {
+                this.currentDifferenceIndex = differenceToRestore - 1;
+                this.MoveToDifference(1);
+            }
+        }
+
+        /// <summary>
+        /// Starts listening for Windows messages once the window exists.
+        /// </summary>
+        /// <param name="e">The event data.</param>
+        protected override void OnSourceInitialized(EventArgs e)
+        {
+            base.OnSourceInitialized(e);
+
+            HwndSource source = (HwndSource)PresentationSource.FromVisual(this);
+            source.AddHook(this.HandleWindowMessage);
+        }
+
+        /// <summary>
+        /// Asks a screen reader, such as Narrator, to read a text box without moving the focus.
+        /// </summary>
+        /// <param name="textBox">The text box to read.</param>
+        private static void Announce(TextBox textBox)
+        {
+            AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(textBox);
+            peer.RaiseNotificationEvent(
+                AutomationNotificationKind.ActionCompleted,
+                AutomationNotificationProcessing.MostRecent,
+                textBox.Text,
+                textBox.Name);
+        }
+
+        /// <summary>
+        /// Displays the highlights and summary for a completed comparison.
+        /// </summary>
+        /// <param name="results">The completed comparison results.</param>
+        private void DisplayComparisonResults(
+            ComparisonResults results)
+        {
+            this.leftBackgroundRenderer.SelectedBlock = null;
+            this.rightBackgroundRenderer.SelectedBlock = null;
+            this.UpdateDifferenceBackgrounds(results);
+            this.ShowGaps(results);
+            this.scrollSynchronizer.AlignViews();
+            this.differenceBlocks = results.DifferenceBlocks;
+            this.currentDifferenceIndex = -1;
+            this.UpdateDifferenceNavigation();
+            this.lastComparisonSummary = results.AreIdentical
+                ? "Files are identical."
+                : $"Files differ. Difference blocks: {this.differenceBlocks.Count}.";
+
+            this.ComparisonStatus.Text = this.lastComparisonSummary;
+        }
+
+        /// <summary>
+        /// Closes the window.
+        /// </summary>
+        /// <param name="sender">The Exit menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private void Exit_Click(object sender, RoutedEventArgs e)
+        {
+            this.Close();
+        }
+
+        /// <summary>
+        /// Updates the path when its box resizes or changes keyboard focus.
+        /// </summary>
+        /// <param name="sender">The path text box that raised the event.</param>
+        /// <param name="e">The event data.</param>
+        private void FilePathDisplay_Changed(object sender, RoutedEventArgs e)
+        {
+            if (sender is TextBox pathBox)
+            {
+                this.UpdateFilePathDisplay(pathBox);
+            }
+        }
+
+        /// <summary>
+        /// Scrolls the pane under the mouse when the wheel moves sideways. WPF has no event for
+        /// this, so the Windows message is handled directly.
+        /// </summary>
+        /// <param name="windowHandle">The window that received the message.</param>
+        /// <param name="message">The message number.</param>
+        /// <param name="firstValue">The wheel amount, stored in the upper half of the number.</param>
+        /// <param name="secondValue">The mouse position, which isn't needed here.</param>
+        /// <param name="handled">Set to <see langword="true" /> when the message was used.</param>
+        /// <returns>Zero, which tells Windows the message needs no other result.</returns>
+        private nint HandleWindowMessage(
+            nint windowHandle,
+            int message,
+            nint firstValue,
+            nint secondValue,
+            ref bool handled)
+        {
+            if (message == HorizontalWheelMessage)
+            {
+                // Shifting right by 16 bits leaves the upper half, which can be negative.
+                int wheelAmount = (short)(firstValue >> 16);
+
+                if (this.LeftFileContents.IsMouseOver)
+                {
+                    ScrollSideways(this.LeftFileContents, wheelAmount);
+                    handled = true;
+                }
+                else if (this.RightFileContents.IsMouseOver)
+                {
+                    ScrollSideways(this.RightFileContents, wheelAmount);
+                    handled = true;
+                }
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// Handles the window's keyboard shortcuts.
         /// </summary>
         /// <param name="sender">The window that raised the event.</param>
         /// <param name="e">The keyboard event data.</param>
         private async void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
         {
+            if (e.Key == Key.F7 &&
+                (Keyboard.Modifiers == ModifierKeys.None ||
+                Keyboard.Modifiers == ModifierKeys.Shift))
+            {
+                int direction = Keyboard.Modifiers == ModifierKeys.Shift ? -1 : 1;
+                this.MoveToDifference(direction);
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Escape && this.fileOperationCancellation is not null)
+            {
+                e.Handled = true;
+                this.fileOperationCancellation.Cancel();
+                return;
+            }
+
             if (e.Key == Key.F5 && this.RefreshButton.IsEnabled)
             {
                 e.Handled = true;
                 await this.RefreshFilesAsync();
+                return;
+            }
+
+            if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                e.Handled = true;
+                await this.OpenFileAsync(PaneSelection.Left, "Open left file");
+                return;
+            }
+
+            if (e.Key == Key.O &&
+                Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift))
+            {
+                e.Handled = true;
+                await this.OpenFileAsync(PaneSelection.Right, "Open right file");
             }
         }
 
         /// <summary>
-        /// Opens a file picker and loads the selected file into a comparison pane.
+        /// Moves to the next difference block.
+        /// </summary>
+        /// <param name="sender">The Next Difference button.</param>
+        /// <param name="e">The click event data.</param>
+        private void NextDifference_Click(object sender, RoutedEventArgs e)
+        {
+            this.MoveToDifference(1);
+        }
+
+        /// <summary>
+        /// Opens a file picker and loads the selected file into the pane.
         /// </summary>
         /// <param name="paneSelection">The pane that receives the file.</param>
-        /// <param name="openButton">The button that opens the picker for the pane.</param>
-        /// <param name="fileName">The label that displays the selected file name.</param>
-        /// <param name="fileContents">The editor that displays the file contents.</param>
         /// <param name="pickerTitle">The title of the file picker.</param>
         /// <returns>A task that completes when the file-opening operation finishes.</returns>
         private async Task OpenFileAsync(
             PaneSelection paneSelection,
-            Button openButton,
-            TextBlock fileName,
-            ICSharpCode.AvalonEdit.TextEditor fileContents,
             string pickerTitle)
         {
+            if (this.isFileOperationRunning)
+            {
+                return;
+            }
+
             var picker = new Microsoft.Win32.OpenFileDialog
             {
                 Title = pickerTitle,
@@ -79,50 +602,7 @@ namespace CodeDiffStudio
                 return;
             }
 
-            openButton.IsEnabled = false;
-
-            try
-            {
-                var contents = await System.IO.File.ReadAllTextAsync(picker.FileName);
-                fileContents.Text = contents;
-                fileName.Text = System.IO.Path.GetFileName(picker.FileName);
-
-                switch (paneSelection)
-                {
-                    case PaneSelection.Left:
-                        this.leftText = contents;
-
-                        // In case PaneSelection.Left:
-                        this.leftFilePath = picker.FileName;
-                        break;
-
-                    case PaneSelection.Right:
-                        this.rightText = contents;
-
-                        // In case PaneSelection.Right:
-                        this.rightFilePath = picker.FileName;
-                        break;
-                }
-
-                this.UpdateComparisonStatus();
-            }
-            catch (System.IO.IOException)
-            {
-                MessageBox.Show(this, "Couldn't read the file. Try again or choose another file.");
-            }
-            catch (System.UnauthorizedAccessException)
-            {
-                MessageBox.Show(this, "Access to the file was denied. Choose another file.");
-            }
-            finally
-            {
-                openButton.IsEnabled = true;
-                this.RefreshButton.IsEnabled =
-                this.leftFilePath is not null &&
-                this.rightFilePath is not null &&
-                this.OpenLeftButton.IsEnabled &&
-                this.OpenRightButton.IsEnabled;
-            }
+            await this.LoadFileAsync(paneSelection, picker.FileName);
         }
 
         /// <summary>
@@ -132,12 +612,7 @@ namespace CodeDiffStudio
         /// <param name="e">The click event data.</param>
         private async void OpenLeft_Click(object sender, RoutedEventArgs e)
         {
-            await this.OpenFileAsync(
-                PaneSelection.Left,
-                this.OpenLeftButton,
-                this.LeftFileName,
-                this.LeftFileContents,
-                "Open left file");
+            await this.OpenFileAsync(PaneSelection.Left, "Open left file");
         }
 
         /// <summary>
@@ -147,12 +622,17 @@ namespace CodeDiffStudio
         /// <param name="e">The event data.</param>
         private async void OpenRight_Click(object sender, RoutedEventArgs e)
         {
-            await this.OpenFileAsync(
-                PaneSelection.Right,
-                this.OpenRightButton,
-                this.RightFileName,
-                this.RightFileContents,
-                "Open right file");
+            await this.OpenFileAsync(PaneSelection.Right, "Open right file");
+        }
+
+        /// <summary>
+        /// Moves to the previous difference block.
+        /// </summary>
+        /// <param name="sender">The Previous Difference button.</param>
+        /// <param name="e">The click event data.</param>
+        private void PreviousDifference_Click(object sender, RoutedEventArgs e)
+        {
+            this.MoveToDifference(-1);
         }
 
         /// <summary>
@@ -166,77 +646,312 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Reloads both selected files and updates the comparison after both reads succeed.
+        /// Runs a file operation with the busy state, Escape cancellation and error handling that
+        /// Open, Refresh and Swap share.
         /// </summary>
-        /// <returns>A task that completes when the refresh finishes.</returns>
-        private async Task RefreshFilesAsync()
+        /// <param name="operationName">The name shown if the operation is cancelled, such as "Open".</param>
+        /// <param name="operation">The work to run. It receives the token that Escape cancels.</param>
+        /// <param name="showError">Shows a file or comparison error for this operation.</param>
+        /// <returns>A task that completes when the operation finishes.</returns>
+        private async Task RunFileOperationAsync(
+            string operationName,
+            Func<CancellationToken, Task> operation,
+            Action<Exception> showError)
         {
-            if (this.leftFilePath is not string leftPath ||
-                this.rightFilePath is not string rightPath)
-            {
-                return;
-            }
-
-            this.RefreshButton.IsEnabled = false;
-            this.OpenLeftButton.IsEnabled = false;
-            this.OpenRightButton.IsEnabled = false;
-
-            string pathBeingRead = leftPath;
+            using CancellationTokenSource cancellation = new CancellationTokenSource();
+            CancellationToken token = cancellation.Token;
+            this.fileOperationCancellation = cancellation;
+            this.isFileOperationRunning = true;
+            this.UpdateFileControls();
 
             try
             {
-                string newLeftText = await System.IO.File.ReadAllTextAsync(leftPath);
-
-                pathBeingRead = rightPath;
-                string newRightText = await System.IO.File.ReadAllTextAsync(rightPath);
-
-                this.leftText = newLeftText;
-                this.rightText = newRightText;
-                this.LeftFileContents.Text = newLeftText;
-                this.RightFileContents.Text = newRightText;
-                this.UpdateComparisonStatus();
+                await operation(token);
+                Announce(this.ComparisonStatus);
             }
-            catch (System.Exception ex) when (
-                ex is System.IO.IOException or System.UnauthorizedAccessException)
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                this.UpdateComparisonStatus();
-                string previousResult = this.ComparisonStatus.Text;
-                this.ComparisonStatus.Text =
-                    $"Showing previous comparison. {previousResult} " +
-                    $"Couldn't reload {pathBeingRead}. Retry or choose a replacement file.";
+                this.ComparisonStatus.Text = this.lastComparisonSummary is null
+                    ? $"{operationName} cancelled."
+                    : $"{operationName} cancelled. Showing previous comparison. {this.lastComparisonSummary}";
+                Announce(this.ComparisonStatus);
+            }
+            catch (Exception ex) when (
+                ex is ComparisonLimitExceededException or IOException or
+                UnauthorizedAccessException or DecoderFallbackException)
+            {
+                showError(ex);
             }
             finally
             {
-                this.OpenLeftButton.IsEnabled = true;
-                this.OpenRightButton.IsEnabled = true;
-                this.RefreshButton.IsEnabled = true;
+                this.fileOperationCancellation = null;
+                this.isFileOperationRunning = false;
+                this.UpdateFileControls();
             }
         }
 
         /// <summary>
-        /// Updates the comparison status after both files have loaded.
+        /// Displays a file error while preserving the previous comparison.
         /// </summary>
-        private void UpdateComparisonStatus()
+        /// <param name="filePath">The full path of the file that failed.</param>
+        /// <param name="operation">The operation that failed.</param>
+        /// <param name="recoveryInstruction">Instructions for recovering from the error.</param>
+        private void ShowFileError(
+            string filePath,
+            string operation,
+            string recoveryInstruction)
         {
-            if (this.leftText == null || this.rightText == null)
+            string previousResult = this.lastComparisonSummary is null
+                ? string.Empty
+                : $"Showing previous comparison. {this.lastComparisonSummary}\n";
+
+            this.ComparisonStatus.Text =
+                $"{previousResult}Couldn't {operation}:\n{filePath}\n{recoveryInstruction}";
+
+            this.ComparisonStatus.CaretIndex = 0;
+            this.ComparisonStatus.ScrollToHome();
+            this.ComparisonStatus.Focus();
+        }
+
+        /// <summary>
+        /// Shows a file in one pane, or resets the pane to empty when no file is given.
+        /// </summary>
+        /// <param name="paneSelection">The pane to update.</param>
+        /// <param name="snapshot">The file to show, or <see langword="null" /> to empty the pane.</param>
+        private void ShowFileInPane(
+            PaneSelection paneSelection,
+            FileSnapshot? snapshot)
+        {
+            bool isLeftPane = paneSelection == PaneSelection.Left;
+            string side = isLeftPane ? "Left" : "Right";
+            TextBlock fileName = isLeftPane ? this.LeftFileName : this.RightFileName;
+            TextBox pathBox = isLeftPane ? this.LeftFilePath : this.RightFilePath;
+            ICSharpCode.AvalonEdit.TextEditor fileContents =
+                isLeftPane ? this.LeftFileContents : this.RightFileContents;
+
+            if (snapshot is null)
+            {
+                fileContents.Text = string.Empty;
+                fileName.Text = $"{side} · No file selected";
+                pathBox.Tag = null;
+                pathBox.Text = string.Empty;
+                return;
+            }
+
+            fileContents.Text = snapshot.Text;
+            fileName.Text = $"{side} · {Path.GetFileName(snapshot.FilePath)}";
+            pathBox.Tag = snapshot.FilePath;
+            this.UpdateFilePathDisplay(pathBox);
+        }
+
+        /// <summary>
+        /// Shows gaps in both panes so matching lines stay level.
+        /// </summary>
+        /// <param name="results">The completed comparison results.</param>
+        private void ShowGaps(ComparisonResults results)
+        {
+            IEnumerable<int?> leftLines = results.DisplayRows.Select(row => row.OriginalLineNumber);
+            IEnumerable<int?> rightLines = results.DisplayRows.Select(row => row.NewLineNumber);
+
+            // A file that ends with a line ending has one more empty line in the editor. When only
+            // one file has it, the other pane needs a gap there to be equally tall.
+            bool leftHasEmptyLastLine = this.LeftFileContents.Document.Lines[^1].Length == 0;
+            bool rightHasEmptyLastLine = this.RightFileContents.Document.Lines[^1].Length == 0;
+
+            if (leftHasEmptyLastLine && !rightHasEmptyLastLine)
+            {
+                rightLines = rightLines.Append(null);
+            }
+            else if (rightHasEmptyLastLine && !leftHasEmptyLastLine)
+            {
+                leftLines = leftLines.Append(null);
+            }
+
+            this.leftGapGenerator.ShowGaps(leftLines);
+            this.rightGapGenerator.ShowGaps(rightLines);
+        }
+
+        /// <summary>
+        /// Swaps the files when the Swap button or menu item is clicked.
+        /// </summary>
+        /// <param name="sender">The button or menu item that raised the event.</param>
+        /// <param name="e">The click event data.</param>
+        private async void Swap_Click(object sender, RoutedEventArgs e)
+        {
+            await this.SwapFilesAsync();
+        }
+
+        /// <summary>
+        /// Turns synchronized scrolling on or off.
+        /// </summary>
+        /// <param name="sender">The menu item that raised the event.</param>
+        /// <param name="e">The click event data.</param>
+        private void SynchronizeScrolling_Click(object sender, RoutedEventArgs e)
+        {
+            this.scrollSynchronizer.IsEnabled = this.SynchronizeScrollingMenuItem.IsChecked;
+        }
+
+        /// <summary>
+        /// Records which characters changed on each side of a changed line.
+        /// </summary>
+        /// <param name="line">The changed line.</param>
+        private void UpdateCharacterRanges(LineDifference line)
+        {
+            List<TextSegment> leftRanges = new List<TextSegment>();
+            List<TextSegment> rightRanges = new List<TextSegment>();
+
+            foreach (CharacterDifference difference in line.CharacterDifferences)
+            {
+                if (difference.OriginalLength > 0)
+                {
+                    leftRanges.Add(new TextSegment
+                    {
+                        StartOffset = difference.OriginalStartIndex,
+                        Length = difference.OriginalLength,
+                    });
+                }
+
+                if (difference.NewLength > 0)
+                {
+                    rightRanges.Add(new TextSegment
+                    {
+                        StartOffset = difference.NewStartIndex,
+                        Length = difference.NewLength,
+                    });
+                }
+            }
+
+            this.leftBackgroundRenderer.CharacterRanges[line.OriginalLineNumber] = leftRanges;
+            this.rightBackgroundRenderer.CharacterRanges[line.NewLineNumber] = rightRanges;
+        }
+
+        /// <summary>
+        /// Updates line backgrounds and symbols using the comparison results.
+        /// </summary>
+        /// <param name="results">The differences to highlight.</param>
+        private void UpdateDifferenceBackgrounds(
+            ComparisonResults results)
+        {
+            this.leftBackgroundRenderer.LineBackgrounds.Clear();
+            this.rightBackgroundRenderer.LineBackgrounds.Clear();
+
+            this.leftBackgroundRenderer.CharacterRanges.Clear();
+            this.rightBackgroundRenderer.CharacterRanges.Clear();
+
+            this.leftMarkerMargin.LineMarkers.Clear();
+            this.rightMarkerMargin.LineMarkers.Clear();
+
+            foreach (LineDifference line in results.LineDifferences)
+            {
+                switch (line.DifferenceType)
+                {
+                    case DifferenceType.Added:
+                        this.rightBackgroundRenderer.LineBackgrounds[line.NewLineNumber] =
+                            DifferenceBrushes.Added;
+
+                        this.rightMarkerMargin.LineMarkers[line.NewLineNumber] =
+                            DifferenceMarkerMargin.Added;
+                        break;
+
+                    case DifferenceType.Removed:
+                        this.leftBackgroundRenderer.LineBackgrounds[line.OriginalLineNumber] =
+                            DifferenceBrushes.Removed;
+
+                        this.leftMarkerMargin.LineMarkers[line.OriginalLineNumber] =
+                            DifferenceMarkerMargin.Removed;
+                        break;
+
+                    case DifferenceType.Modified:
+                        this.leftBackgroundRenderer.LineBackgrounds[line.OriginalLineNumber] =
+                            DifferenceBrushes.Modified;
+
+                        this.rightBackgroundRenderer.LineBackgrounds[line.NewLineNumber] =
+                            DifferenceBrushes.Modified;
+
+                        this.leftMarkerMargin.LineMarkers[line.OriginalLineNumber] =
+                            DifferenceMarkerMargin.Modified;
+
+                        this.rightMarkerMargin.LineMarkers[line.NewLineNumber] =
+                            DifferenceMarkerMargin.Modified;
+
+                        this.UpdateCharacterRanges(line);
+                        break;
+                }
+            }
+
+            this.LeftFileContents.TextArea.TextView.InvalidateLayer(
+                ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
+
+            this.RightFileContents.TextArea.TextView.InvalidateLayer(
+                ICSharpCode.AvalonEdit.Rendering.KnownLayer.Background);
+
+            this.leftMarkerMargin.InvalidateVisual();
+            this.rightMarkerMargin.InvalidateVisual();
+        }
+
+        /// <summary>
+        /// Shows the current block position and enables navigation when blocks are available.
+        /// </summary>
+        private void UpdateDifferenceNavigation()
+        {
+            int blockCount = this.differenceBlocks.Count;
+            this.DifferencePosition.Text = this.currentDifferenceIndex < 0
+                ? "No difference selected"
+                : $"Difference {this.currentDifferenceIndex + 1} of {blockCount}";
+
+            bool canNavigate = !this.isFileOperationRunning && blockCount > 0;
+            this.PreviousDifferenceButton.IsEnabled = canNavigate;
+            this.NextDifferenceButton.IsEnabled = canNavigate;
+        }
+
+        /// <summary>
+        /// Updates file controls to reflect the current operation state.
+        /// </summary>
+        private void UpdateFileControls()
+        {
+            bool canOpen = !this.isFileOperationRunning;
+
+            this.OpenLeftButton.IsEnabled = canOpen;
+            this.OpenRightButton.IsEnabled = canOpen;
+            this.OpenLeftMenuItem.IsEnabled = canOpen;
+            this.OpenRightMenuItem.IsEnabled = canOpen;
+
+            bool canRefresh =
+                canOpen &&
+                this.leftSnapshot is not null &&
+                this.rightSnapshot is not null;
+
+            this.RefreshButton.IsEnabled = canRefresh;
+            this.RefreshMenuItem.IsEnabled = canRefresh;
+
+            bool canSwap =
+                canOpen &&
+                (this.leftSnapshot is not null || this.rightSnapshot is not null);
+
+            this.SwapButton.IsEnabled = canSwap;
+            this.SwapMenuItem.IsEnabled = canSwap;
+
+            this.UpdateDifferenceNavigation();
+        }
+
+        /// <summary>
+        /// Shows the full path for selection when focused, or shortens it to fit.
+        /// </summary>
+        /// <param name="pathBox">The text box containing the full path in its tag.</param>
+        private void UpdateFilePathDisplay(TextBox pathBox)
+        {
+            if (pathBox.Tag is not string fullPath)
             {
                 return;
             }
 
-            CodeDiffStudio.Core.FileComparer comparer =
-                new CodeDiffStudio.Core.FileComparer();
+            string displayText = pathBox.IsKeyboardFocused
+                ? fullPath
+                : FilePathDisplay.GetDisplayText(fullPath, pathBox);
 
-            CodeDiffStudio.Core.ComparisonResults results =
-                comparer.CompareText(this.leftText, this.rightText);
-
-            if (results.AreIdentical)
+            if (pathBox.Text != displayText)
             {
-                this.ComparisonStatus.Text = "Files are identical.";
-            }
-            else
-            {
-                this.ComparisonStatus.Text =
-                    $"Files differ. Differences: {results.DifferenceCount}.";
+                pathBox.Text = displayText;
             }
         }
     }

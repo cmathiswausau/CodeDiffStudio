@@ -1,0 +1,14 @@
+<Project>
+
+  <!-- Package versions for the whole solution, kept in one place. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageVersion Include="AvalonEdit" Version="6.3.1.120" />
+    <PackageVersion Include="MSTest" Version="4.5.3" />
+    <PackageVersion Include="StyleCop.Analyzers" Version="1.3.180" />
+  </ItemGroup>
+
+</Project>
