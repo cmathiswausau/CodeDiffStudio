@@ -66,6 +66,15 @@ and reports the result in the status box. `Helpers/FileErrorMessages`
 chooses the recovery advice for Open and Refresh errors, and
 `Helpers/FilePathDisplay` shortens long paths in the pane headers.
 
+The status box and the difference position are announced to screen readers
+through `MainWindow.Announce`, which raises a UI Automation notification.
+It runs when an operation completes or is cancelled and when F7 moves to a
+difference. Errors move the keyboard focus to the status box instead, so
+they are not announced a second time.
+
+The splitter between the panes resizes them by mouse or with the arrow
+keys. Each pane's column has a minimum width, so neither can be hidden.
+
 `Themes/DesignSystem.xaml` holds the window's colors, fonts and control
 styles from the CodeDiff Studio design system. `MainWindow` merges it into
 its own resources, so the window and the UI tests get the same styles.
@@ -220,6 +229,8 @@ converted into ordinary file-access messages.
 - MainWindowCancellationTests (UiTests): Esc during an active Open or
   Refresh comparison keeps the previous files and result, a late result is
   ignored, and the operation works again afterward.
+- MainWindowLayoutTests (UiTests): the splitter resizes both panes without
+  hiding either, and File > Exit closes the window.
 - MainWindowScrollTests (UiTests): panes scroll together in both
   directions, up to both ends and for unequal files; one scroll moves each
   pane once; the menu item turns it off and on; navigation keeps the panes
@@ -234,7 +245,8 @@ show it off-screen, to measure lines, scroll or draw it to a picture. Tests
 load files through the internal `LoadFileAsync` (the part of Open after
 the picker), and asynchronous tests run inside `UiTest.Run`, which keeps
 the WPF dispatcher working until the test finishes. Keyboard shortcuts
-(F5, F7, Ctrl+Tab, Ctrl+Shift+Tab), paste, drag-and-drop, the file
+(F5, F7, Ctrl+O, Ctrl+Shift+O, Ctrl+Tab, Ctrl+Shift+Tab), screen reader
+announcements, paste, drag-and-drop, the file
 picker, the sideways mouse wheel, resizing and on-screen layout are still checked by hand. Builds
 and both test projects run through the Windows CI workflow.
 
