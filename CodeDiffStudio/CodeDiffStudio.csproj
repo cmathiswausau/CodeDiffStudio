@@ -6,6 +6,18 @@
     <UseWPF>true</UseWPF>
   </PropertyGroup>
 
+  <!-- Builds one .exe that runs without installing .NET: dotnet publish CodeDiffStudio -c Release -r win-x64 -o publish -->
+  <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <!-- Compressing the .exe makes it about half the size, but it then takes over 6 seconds to start. -->
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+    <PublishDocumentationFiles>false</PublishDocumentationFiles>
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="AvalonEdit" />
   </ItemGroup>
