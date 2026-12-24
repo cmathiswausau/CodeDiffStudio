@@ -8,7 +8,13 @@ CodeDiffStudio is a Windows desktop application for comparing two text files sid
 
 Version 0.1 comparing two sample configuration files. Changed lines are yellow (**~**) with the changed text in orange, a removed line is pink (**−**), and an added line is green (**+**). A gray gap keeps matching lines level where only the other file has a line.
 
-## Run locally
+## Download
+
+Get **CodeDiffStudio.exe** from the [Releases page](https://github.com/cmathiswausau/CodeDiffStudio/releases) and run it. It needs 64-bit Windows and nothing else; .NET is included.
+
+The file isn't signed, so Windows may show "Windows protected your PC" the first time. If you downloaded it from the Releases page above, choose **More info**, then **Run anyway**.
+
+## Run from source
 
 Install the .NET 10 SDK on Windows and run this from the repository root:
 
@@ -58,3 +64,14 @@ The interface tests open windows outside the visible screen, so they need a Wind
 - [CodeDiffStudio.UiTests](CodeDiffStudio.UiTests): tests that run the real window.
 - [docs](docs): architecture, requirements, workflow and verification notes.
 - [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt): third-party notices.
+
+## Contributing
+
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to send a change and the terms for contributions.
+
+## License
+
+Copyright 2026 Chris Mathis. CodeDiffStudio uses the [PolyForm Noncommercial License 1.0.0](LICENSE). The source is public, but the license is not an open-source one.
+
+- **Personal and other noncommercial use:** free. You may copy, change and share it, as long as the license goes with it. Nobody may sell it.
+- **Business use:** free for internal work through June 30, 2027. After that, a business needs a paid license. [Business use](BUSINESS-USE.md) has the details.
