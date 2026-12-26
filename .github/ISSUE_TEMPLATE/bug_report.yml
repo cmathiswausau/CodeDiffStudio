@@ -1,0 +1,54 @@
+name: Bug report
+description: Something in CodeDiff Studio doesn't work as it should.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting this. Issues are public, so please leave out anything private from the files you were comparing.
+
+        Is it a security problem? [Report it privately](https://github.com/cmathiswausau/CodeDiffStudio/security/advisories/new) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Include the exact text of any error message. Screenshots help too.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open ... on the left
+        2. Open ... on the right
+        3. Choose ...
+    validations:
+      required: true
+  - type: input
+    id: app-version
+    attributes:
+      label: CodeDiff Studio version
+      description: The release you downloaded, or the branch or commit if you built it yourself.
+      placeholder: v0.1.0
+    validations:
+      required: true
+  - type: input
+    id: windows-version
+    attributes:
+      label: Windows version
+      description: Press Windows+R and run winver to see it.
+      placeholder: Windows 11, version 25H2
+    validations:
+      required: true
+  - type: textarea
+    id: files
+    attributes:
+      label: About the files
+      description: If it matters, give the size, number of lines and text encoding, or attach small sample files that show the problem.

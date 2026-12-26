@@ -6,7 +6,7 @@ Contributions are welcome. For anything larger than a small fix, open an issue f
 2. Make the change and add or update tests for it.
 3. Open a pull request into `dev`. Each one is reviewed before it is merged.
 
-[The workflow notes](docs/WORKFLOW.md) describe the branches and checks.
+[The workflow notes](docs/WORKFLOW.md) describe the branches and checks. Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 If you change CodeDiff Studio for yourself, please consider sharing the change back. It isn't required.
 
