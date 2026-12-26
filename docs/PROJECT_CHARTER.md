@@ -27,7 +27,7 @@ C#, .NET, WPF, Visual Studio 2026. Architecture separates UI, comparison engine,
 Solution architecture; two-file loading; side-by-side read-only comparison; diff navigation; line and character highlighting; unit tests.
 
 ### Later releases
-0.2 comparison profiles and themes; 0.3 editing and two-way merge; 0.4 folder comparison; 0.5 three-way merge; 0.6 Git and language-aware comparisons; 1.0 quality and release readiness.
+0.2 comparison rules, profiles, saved settings and colors; 0.2.1 focused review of long files (faster line matching, collapsed sections, overview strip, inline view and reports); 0.3 editing and two-way merge; 0.4 folder comparison; 0.5 three-way merge; 0.6 Git and language-aware comparisons; 1.0 quality and release readiness.
 
 ## Open design decisions
 - Final UI layout (Visual Studio-like, streamlined, or hybrid).
