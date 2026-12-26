@@ -1,0 +1,22 @@
+name: Feature request
+description: Suggest something new or a better way for something to work.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What are you trying to do?
+      description: Describe the task, and what makes it hard or slow today.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like CodeDiff Studio to do?
+    validations:
+      required: true
+  - type: textarea
+    id: other
+    attributes:
+      label: Anything else?
+      description: Other ideas you considered, how another app does it, or a screenshot or sketch.
