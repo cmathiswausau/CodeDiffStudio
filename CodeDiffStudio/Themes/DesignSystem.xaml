@@ -170,6 +170,66 @@
     <Style TargetType="MenuItem">
         <Setter Property="Foreground" Value="{StaticResource InkBrush}" />
     </Style>
+    <!-- Menu items that can be on or off. The Tag holds the mark that shows while an item is on. -->
+    <Style x:Key="MarkedMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+        <Setter Property="IsCheckable" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="MenuItem">
+                    <Border
+                        x:Name="Root"
+                        Background="Transparent"
+                        BorderBrush="Transparent"
+                        BorderThickness="1"
+                        SnapsToDevicePixels="True">
+                        <!-- The first column shares its width with the other items, so the text lines up. -->
+                        <Grid Margin="-1" MinHeight="22">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" MinWidth="22" SharedSizeGroup="MenuItemIconColumnGroup" />
+                                <ColumnDefinition Width="13" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="30" />
+                                <ColumnDefinition Width="Auto" SharedSizeGroup="MenuItemIGTColumnGroup" />
+                                <ColumnDefinition Width="20" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                x:Name="Mark"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                FontFamily="Segoe UI Symbol"
+                                Text="{TemplateBinding Tag}"
+                                Visibility="Hidden" />
+                            <ContentPresenter
+                                Grid.Column="2"
+                                Margin="{TemplateBinding Padding}"
+                                VerticalAlignment="Center"
+                                ContentSource="Header"
+                                RecognizesAccessKey="True" />
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsHighlighted" Value="True">
+                            <Setter TargetName="Root" Property="Background" Value="#3D26A0DA" />
+                            <Setter TargetName="Root" Property="BorderBrush" Value="#FF26A0DA" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A dot: exactly one item in the group is on. -->
+    <Style x:Key="ChoiceMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource MarkedMenuItemStyle}">
+        <Setter Property="Tag" Value="●" />
+    </Style>
+
+    <!-- A check mark: the item turns on and off by itself. -->
+    <Style x:Key="CheckMenuItemStyle" TargetType="MenuItem" BasedOn="{StaticResource MarkedMenuItemStyle}">
+        <Setter Property="Tag" Value="✓" />
+    </Style>
 
     <!-- Tooltips: navy with white text. -->
     <Style TargetType="ToolTip">

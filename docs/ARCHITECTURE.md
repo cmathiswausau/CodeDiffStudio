@@ -1,7 +1,7 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for the Options menu in v0.2 (#60). The v0.1 acceptance results are recorded in
+date for the whitespace choice in v0.2 (#126). The v0.1 acceptance results are recorded in
 issues #21 and #22.
 
 ## Project boundaries
@@ -146,9 +146,16 @@ open it.
 `MainWindow.activeRules` holds the rules for the result on screen, and
 Open, Refresh and Swap use them too. It changes only after a comparison
 succeeds, so a cancelled or failed rule change keeps the previous rules.
-`ShowActiveRules` sets the menu's check marks and the line above the result
-from that field. Exact Comparison is checked when no rule is on. The rules
-are not saved; every new window starts with an exact comparison.
+`ShowActiveRules` sets the menu's marks and the line above the result from
+that field. Reset to Exact Comparison turns every rule off and is disabled
+when none is on. The rules are not saved; every new window starts with an exact comparison.
+
+Whitespace is a choice of three items, because ignoring all whitespace
+already covers the start and end of a line. `WhitespaceChoice_Click` keeps
+exactly one of them on, and choosing it again changes nothing. These items
+show a dot (`ChoiceMenuItemStyle`), and items that turn on and off by
+themselves show a check mark (`CheckMenuItemStyle`). Both styles are in
+`Themes/DesignSystem.xaml` and share one template.
 
 The result has three wordings: "Text is identical.", "Text is equal under
 the active rules, but not identical." and "Files differ." with the number of
@@ -280,7 +287,8 @@ converted into ordinary file-access messages.
 - MainWindowLayoutTests (UiTests): the splitter resizes both panes without
   hiding either, and File > Exit closes the window.
 - MainWindowRuleTests (UiTests): each Options menu rule turned on and off;
-  the active rules and result wording; Exact Comparison showing ignored
+  the whitespace choice; the dots and check marks;
+  the active rules and result wording; the reset showing ignored
   differences again in files that also have a real change; rules used by Open,
   Refresh and Swap; gaps redrawn; the previous rules kept after Esc or an
   error; access keys and screen reader names; source files unchanged.
