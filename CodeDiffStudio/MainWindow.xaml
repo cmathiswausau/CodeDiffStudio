@@ -164,7 +164,7 @@
                 <MenuItem
                     x:Name="SynchronizeScrollingMenuItem"
                     Header="_Synchronized Scrolling"
-                    IsCheckable="True"
+                    Style="{StaticResource CheckMenuItemStyle}"
                     IsChecked="True"
                     Click="SynchronizeScrolling_Click" />
             </MenuItem>
@@ -172,36 +172,41 @@
                 x:Name="OptionsMenuItem"
                 Header="_Options">
                 <MenuItem
-                    x:Name="ExactComparisonMenuItem"
-                    Header="E_xact Comparison"
-                    IsCheckable="True"
-                    Click="ExactComparison_Click" />
-                <Separator />
+                    x:Name="CompareAllWhitespaceMenuItem"
+                    Header="Compare _All Whitespace"
+                    Style="{StaticResource ChoiceMenuItemStyle}"
+                    Click="WhitespaceChoice_Click" />
                 <MenuItem
                     x:Name="IgnoreOuterWhitespaceMenuItem"
                     Header="Ignore Leading and _Trailing Whitespace"
-                    IsCheckable="True"
-                    Click="ComparisonRule_Click" />
+                    Style="{StaticResource ChoiceMenuItemStyle}"
+                    Click="WhitespaceChoice_Click" />
                 <MenuItem
                     x:Name="IgnoreAllWhitespaceMenuItem"
                     Header="Ignore All _Whitespace"
-                    IsCheckable="True"
-                    Click="ComparisonRule_Click" />
+                    Style="{StaticResource ChoiceMenuItemStyle}"
+                    Click="WhitespaceChoice_Click" />
+                <Separator />
                 <MenuItem
                     x:Name="IgnoreCaseMenuItem"
-                    Header="Ignore _Case"
-                    IsCheckable="True"
+                    Header="Ignore _Case (A = a)"
+                    Style="{StaticResource CheckMenuItemStyle}"
                     Click="ComparisonRule_Click" />
                 <MenuItem
                     x:Name="IgnoreLineEndingsMenuItem"
                     Header="Ignore _Line Endings"
-                    IsCheckable="True"
+                    Style="{StaticResource CheckMenuItemStyle}"
                     Click="ComparisonRule_Click" />
                 <MenuItem
                     x:Name="IgnoreFinalLineEndingMenuItem"
                     Header="Ignore _Missing Final Line Ending"
-                    IsCheckable="True"
+                    Style="{StaticResource CheckMenuItemStyle}"
                     Click="ComparisonRule_Click" />
+                <Separator />
+                <MenuItem
+                    x:Name="ExactComparisonMenuItem"
+                    Header="Reset to E_xact Comparison"
+                    Click="ExactComparison_Click" />
             </MenuItem>
             <MenuItem Header="_Tools">
                 <MenuItem

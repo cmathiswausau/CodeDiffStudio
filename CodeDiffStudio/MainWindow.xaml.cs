@@ -512,7 +512,7 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Uses the rules that are checked in the Options menu.
+        /// Uses the rules that are on in the Options menu.
         /// </summary>
         /// <param name="sender">The rule's menu item.</param>
         /// <param name="e">The click event data.</param>
@@ -565,7 +565,7 @@ namespace CodeDiffStudio
         /// <summary>
         /// Turns every rule off, so ignored differences show again.
         /// </summary>
-        /// <param name="sender">The Exact Comparison menu item.</param>
+        /// <param name="sender">The Reset to Exact Comparison menu item.</param>
         /// <param name="e">The click event data.</param>
         private async void ExactComparison_Click(object sender, RoutedEventArgs e)
         {
@@ -803,13 +803,16 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Shows the active rules near the result and as check marks in the Options menu.
+        /// Shows the active rules near the result and as marks in the Options menu.
         /// </summary>
         private void ShowActiveRules()
         {
             this.IgnoreOuterWhitespaceMenuItem.IsChecked =
                 this.activeRules.IgnoreLeadingAndTrailingWhitespace;
             this.IgnoreAllWhitespaceMenuItem.IsChecked = this.activeRules.IgnoreAllWhitespace;
+            this.CompareAllWhitespaceMenuItem.IsChecked =
+                !this.activeRules.IgnoreLeadingAndTrailingWhitespace &&
+                !this.activeRules.IgnoreAllWhitespace;
             this.IgnoreCaseMenuItem.IsChecked = this.activeRules.IgnoreCase;
             this.IgnoreLineEndingsMenuItem.IsChecked = this.activeRules.IgnoreLineEndings;
             this.IgnoreFinalLineEndingMenuItem.IsChecked =
@@ -842,7 +845,7 @@ namespace CodeDiffStudio
                 ignored.Add("missing final line ending");
             }
 
-            this.ExactComparisonMenuItem.IsChecked = ignored.Count == 0;
+            this.ExactComparisonMenuItem.IsEnabled = ignored.Count > 0;
             this.ActiveRules.Text = ignored.Count == 0
                 ? "Exact comparison"
                 : $"Ignoring: {string.Join(", ", ignored)}";
@@ -1108,6 +1111,29 @@ namespace CodeDiffStudio
             {
                 pathBox.Text = displayText;
             }
+        }
+
+        /// <summary>
+        /// Turns on the chosen whitespace item and turns the other two off. Choosing the one that is
+        /// already on changes nothing.
+        /// </summary>
+        /// <param name="sender">The whitespace menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private void WhitespaceChoice_Click(object sender, RoutedEventArgs e)
+        {
+            MenuItem choice = (MenuItem)sender;
+
+            // WPF has already switched the item, so an item that was on is now off.
+            if (!choice.IsChecked)
+            {
+                choice.IsChecked = true;
+                return;
+            }
+
+            this.CompareAllWhitespaceMenuItem.IsChecked = choice == this.CompareAllWhitespaceMenuItem;
+            this.IgnoreOuterWhitespaceMenuItem.IsChecked = choice == this.IgnoreOuterWhitespaceMenuItem;
+            this.IgnoreAllWhitespaceMenuItem.IsChecked = choice == this.IgnoreAllWhitespaceMenuItem;
+            this.ComparisonRule_Click(sender, e);
         }
     }
 }

@@ -103,12 +103,14 @@ namespace CodeDiffStudio.UiTests
 
                 await ClickAsync(window, ruleItem);
                 Assert.IsTrue(ruleItem.IsChecked);
-                Assert.IsFalse(window.ExactComparisonMenuItem.IsChecked);
+                Assert.IsTrue(window.ExactComparisonMenuItem.IsEnabled);
                 Assert.AreEqual(activeRules, window.ActiveRules.Text);
                 Assert.AreEqual(EqualUnderRules, window.ComparisonStatus.Text);
                 Assert.IsFalse(window.NextDifferenceButton.IsEnabled);
 
-                await ClickAsync(window, ruleItem);
+                // Whitespace is a choice, so another choice turns it off. The other rules turn off alone.
+                bool isWhitespace = menuItemName.Contains("Whitespace");
+                await ClickAsync(window, isWhitespace ? window.CompareAllWhitespaceMenuItem : ruleItem);
                 AssertExact(window);
                 Assert.AreEqual("Files differ. Difference blocks: 1.", window.ComparisonStatus.Text);
             });
@@ -158,15 +160,73 @@ namespace CodeDiffStudio.UiTests
         }
 
         /// <summary>
-        /// Verifies that choosing Exact Comparison again leaves it checked.
+        /// Verifies that exactly one whitespace choice is on, and that changing it leaves the other
+        /// rules as they were.
         /// </summary>
         [STATestMethod]
-        public void ExactComparisonStaysCheckedWhenChosenAgain()
+        public void ExactlyOneWhitespaceChoiceIsOn()
+        {
+            this.RunWithFiles(" a b\r\n", "A b \r\n", async window =>
+            {
+                await ClickAsync(window, window.IgnoreCaseMenuItem);
+                AssertWhitespaceChoice(window, window.CompareAllWhitespaceMenuItem, "Ignoring: case");
+
+                await ClickAsync(window, window.IgnoreOuterWhitespaceMenuItem);
+                AssertWhitespaceChoice(
+                    window,
+                    window.IgnoreOuterWhitespaceMenuItem,
+                    "Ignoring: leading and trailing whitespace, case");
+
+                await ClickAsync(window, window.IgnoreAllWhitespaceMenuItem);
+                AssertWhitespaceChoice(
+                    window,
+                    window.IgnoreAllWhitespaceMenuItem,
+                    "Ignoring: all whitespace, case");
+
+                await ClickAsync(window, window.CompareAllWhitespaceMenuItem);
+                AssertWhitespaceChoice(window, window.CompareAllWhitespaceMenuItem, "Ignoring: case");
+            });
+        }
+
+        /// <summary>
+        /// Verifies that the whitespace choices use a dot and the other rules a check mark, and that
+        /// each mark shows only while its item is on.
+        /// </summary>
+        [STATestMethod]
+        public void MarksShowWhichItemsAreOn()
         {
             this.RunWithFiles("a\r\n", "b\r\n", async window =>
             {
-                await ClickAsync(window, window.ExactComparisonMenuItem);
+                await ClickAsync(window, window.IgnoreCaseMenuItem);
+
+                AssertMark(window.CompareAllWhitespaceMenuItem, "●", Visibility.Visible);
+                AssertMark(window.IgnoreOuterWhitespaceMenuItem, "●", Visibility.Hidden);
+                AssertMark(window.IgnoreAllWhitespaceMenuItem, "●", Visibility.Hidden);
+                AssertMark(window.IgnoreCaseMenuItem, "✓", Visibility.Visible);
+                AssertMark(window.IgnoreLineEndingsMenuItem, "✓", Visibility.Hidden);
+                AssertMark(window.IgnoreFinalLineEndingMenuItem, "✓", Visibility.Hidden);
+                AssertMark(window.SynchronizeScrollingMenuItem, "✓", Visibility.Visible);
+            });
+        }
+
+        /// <summary>
+        /// Verifies that choosing the current whitespace choice again changes nothing, and that the
+        /// selected difference stays selected.
+        /// </summary>
+        [STATestMethod]
+        public void ChoosingSameWhitespaceChoiceChangesNothing()
+        {
+            this.RunWithFiles("a\r\n", "b\r\n", async window =>
+            {
+                window.MoveToDifference(1);
+                await ClickAsync(window, window.CompareAllWhitespaceMenuItem);
                 AssertExact(window);
+                Assert.AreEqual("Difference 1 of 1", window.DifferencePosition.Text);
+
+                await ClickAsync(window, window.IgnoreAllWhitespaceMenuItem);
+                await ClickAsync(window, window.IgnoreAllWhitespaceMenuItem);
+                Assert.IsTrue(window.IgnoreAllWhitespaceMenuItem.IsChecked);
+                Assert.AreEqual("Ignoring: all whitespace", window.ActiveRules.Text);
             });
         }
 
@@ -321,7 +381,7 @@ namespace CodeDiffStudio.UiTests
             try
             {
                 MenuItem[] items = window.OptionsMenuItem.Items.OfType<MenuItem>().ToArray();
-                Assert.AreEqual(6, items.Length);
+                Assert.AreEqual(7, items.Length);
 
                 char[] accessKeys = items
                     .Select(item => (string)item.Header)
@@ -333,7 +393,10 @@ namespace CodeDiffStudio.UiTests
                 {
                     AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(item);
                     Assert.AreEqual(((string)item.Header).Replace("_", string.Empty), peer.GetName());
-                    Assert.IsNotNull(peer.GetPattern(PatternInterface.Toggle));
+
+                    // The reset is a command, so it has no on or off state to read.
+                    bool isReset = item == window.ExactComparisonMenuItem;
+                    Assert.AreEqual(isReset, peer.GetPattern(PatternInterface.Toggle) is null);
                 }
             }
             finally
@@ -349,7 +412,8 @@ namespace CodeDiffStudio.UiTests
         private static void AssertExact(MainWindow window)
         {
             Assert.AreEqual("Exact comparison", window.ActiveRules.Text);
-            Assert.IsTrue(window.ExactComparisonMenuItem.IsChecked);
+            Assert.IsFalse(window.ExactComparisonMenuItem.IsEnabled);
+            Assert.IsTrue(window.CompareAllWhitespaceMenuItem.IsChecked);
             Assert.IsFalse(window.IgnoreOuterWhitespaceMenuItem.IsChecked);
             Assert.IsFalse(window.IgnoreAllWhitespaceMenuItem.IsChecked);
             Assert.IsFalse(window.IgnoreCaseMenuItem.IsChecked);
@@ -358,20 +422,57 @@ namespace CodeDiffStudio.UiTests
         }
 
         /// <summary>
-        /// Chooses a checkable menu item as a user would, then waits for the comparison to finish.
+        /// Chooses a menu item as a user would, then waits for the comparison to finish.
         /// </summary>
         /// <param name="window">The window that owns the menu.</param>
         /// <param name="item">The menu item to choose.</param>
         /// <returns>A task that completes when the window is ready again.</returns>
         private static async Task ClickAsync(MainWindow window, MenuItem item)
         {
-            item.IsChecked = !item.IsChecked;
+            if (item.IsCheckable)
+            {
+                item.IsChecked = !item.IsChecked;
+            }
+
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
 
             while (!window.OptionsMenuItem.IsEnabled)
             {
                 await Task.Delay(10);
             }
+        }
+
+        /// <summary>
+        /// Checks the mark beside a menu item.
+        /// </summary>
+        /// <param name="item">The menu item.</param>
+        /// <param name="text">The expected mark.</param>
+        /// <param name="visibility">Whether the mark should show.</param>
+        private static void AssertMark(MenuItem item, string text, Visibility visibility)
+        {
+            item.ApplyTemplate();
+            TextBlock mark = (TextBlock)item.Template.FindName("Mark", item);
+            Assert.AreEqual(text, mark.Text);
+            Assert.AreEqual(visibility, mark.Visibility);
+        }
+
+        /// <summary>
+        /// Checks that only the given whitespace choice is on, and the text above the result.
+        /// </summary>
+        /// <param name="window">The window to check.</param>
+        /// <param name="choice">The choice that should be on.</param>
+        /// <param name="activeRules">The text expected near the result.</param>
+        private static void AssertWhitespaceChoice(MainWindow window, MenuItem choice, string activeRules)
+        {
+            MenuItem[] choices =
+            {
+                window.CompareAllWhitespaceMenuItem,
+                window.IgnoreOuterWhitespaceMenuItem,
+                window.IgnoreAllWhitespaceMenuItem,
+            };
+
+            Assert.AreSame(choice, choices.Single(item => item.IsChecked));
+            Assert.AreEqual(activeRules, window.ActiveRules.Text);
         }
 
         /// <summary>
