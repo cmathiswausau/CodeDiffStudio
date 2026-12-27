@@ -73,6 +73,11 @@ namespace CodeDiffStudio
         private readonly ITextFileReader textFileReader;
 
         /// <summary>
+        /// Contains the rules used for the result on screen and for the next comparison.
+        /// </summary>
+        private ComparisonRules activeRules = ComparisonRules.Exact;
+
+        /// <summary>
         /// Tracks the selected block. A value of -1 means no block is selected.
         /// </summary>
         private int currentDifferenceIndex = -1;
@@ -168,6 +173,51 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Changes which differences are ignored. When both panes have files, they are compared
+        /// again without reading the disk. If that is cancelled or fails, the previous rules stay.
+        /// </summary>
+        /// <param name="newRules">The rules to use.</param>
+        /// <returns>A task that completes when the change finishes.</returns>
+        internal async Task ChangeRulesAsync(ComparisonRules newRules)
+        {
+            if (this.isFileOperationRunning)
+            {
+                return;
+            }
+
+            FileSnapshot? leftFile = this.leftSnapshot;
+            FileSnapshot? rightFile = this.rightSnapshot;
+
+            if (leftFile is null || rightFile is null)
+            {
+                this.activeRules = newRules;
+                this.UpdateFileControls();
+                return;
+            }
+
+            await this.RunFileOperationAsync(
+                "Rule change",
+                async token =>
+                {
+                    ComparisonResults results = await Task.Run(
+                        () => this.fileComparer.CompareText(leftFile.Text, rightFile.Text, newRules, token),
+                        token);
+
+                    token.ThrowIfCancellationRequested();
+
+                    this.activeRules = newRules;
+                    this.DisplayComparisonResults(results);
+                },
+                ex =>
+                {
+                    this.ShowFileError(
+                        $"{leftFile.FilePath}\n{rightFile.FilePath}",
+                        "compare the files with the new rules",
+                        ex.Message);
+                });
+        }
+
+        /// <summary>
         /// Loads a file into the pane and shows it after any comparison succeeds. Open uses this
         /// after the picker closes, and tests call it directly with a path.
         /// </summary>
@@ -199,7 +249,7 @@ namespace CodeDiffStudio
                     if (proposedLeft is not null && proposedRight is not null)
                     {
                         results = await Task.Run(
-                            () => this.fileComparer.CompareText(proposedLeft.Text, proposedRight.Text, token),
+                            () => this.fileComparer.CompareText(proposedLeft.Text, proposedRight.Text, this.activeRules, token),
                             token);
                     }
 
@@ -333,7 +383,7 @@ namespace CodeDiffStudio
                     if (newLeftSnapshot is not null && newRightSnapshot is not null)
                     {
                         results = await Task.Run(
-                            () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
+                            () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, this.activeRules, token),
                             token);
                     }
 
@@ -407,7 +457,7 @@ namespace CodeDiffStudio
                 async token =>
                 {
                     ComparisonResults results = await Task.Run(
-                        () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
+                        () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, this.activeRules, token),
                         token);
 
                     token.ThrowIfCancellationRequested();
@@ -462,6 +512,23 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Uses the rules that are checked in the Options menu.
+        /// </summary>
+        /// <param name="sender">The rule's menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private async void ComparisonRule_Click(object sender, RoutedEventArgs e)
+        {
+            await this.ChangeRulesAsync(new ComparisonRules
+            {
+                IgnoreLeadingAndTrailingWhitespace = this.IgnoreOuterWhitespaceMenuItem.IsChecked,
+                IgnoreAllWhitespace = this.IgnoreAllWhitespaceMenuItem.IsChecked,
+                IgnoreCase = this.IgnoreCaseMenuItem.IsChecked,
+                IgnoreLineEndings = this.IgnoreLineEndingsMenuItem.IsChecked,
+                IgnoreMissingFinalLineEnding = this.IgnoreFinalLineEndingMenuItem.IsChecked,
+            });
+        }
+
+        /// <summary>
         /// Displays the highlights and summary for a completed comparison.
         /// </summary>
         /// <param name="results">The completed comparison results.</param>
@@ -476,11 +543,33 @@ namespace CodeDiffStudio
             this.differenceBlocks = results.DifferenceBlocks;
             this.currentDifferenceIndex = -1;
             this.UpdateDifferenceNavigation();
-            this.lastComparisonSummary = results.AreIdentical
-                ? "Files are identical."
-                : $"Files differ. Difference blocks: {this.differenceBlocks.Count}.";
+
+            if (results.AreIdentical)
+            {
+                this.lastComparisonSummary = "Text is identical.";
+            }
+            else if (results.AreEqualUnderRules)
+            {
+                this.lastComparisonSummary =
+                    "Text is equal under the active rules, but not identical.";
+            }
+            else
+            {
+                this.lastComparisonSummary =
+                    $"Files differ. Difference blocks: {this.differenceBlocks.Count}.";
+            }
 
             this.ComparisonStatus.Text = this.lastComparisonSummary;
+        }
+
+        /// <summary>
+        /// Turns every rule off, so ignored differences show again.
+        /// </summary>
+        /// <param name="sender">The Exact Comparison menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private async void ExactComparison_Click(object sender, RoutedEventArgs e)
+        {
+            await this.ChangeRulesAsync(ComparisonRules.Exact);
         }
 
         /// <summary>
@@ -714,6 +803,52 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Shows the active rules near the result and as check marks in the Options menu.
+        /// </summary>
+        private void ShowActiveRules()
+        {
+            this.IgnoreOuterWhitespaceMenuItem.IsChecked =
+                this.activeRules.IgnoreLeadingAndTrailingWhitespace;
+            this.IgnoreAllWhitespaceMenuItem.IsChecked = this.activeRules.IgnoreAllWhitespace;
+            this.IgnoreCaseMenuItem.IsChecked = this.activeRules.IgnoreCase;
+            this.IgnoreLineEndingsMenuItem.IsChecked = this.activeRules.IgnoreLineEndings;
+            this.IgnoreFinalLineEndingMenuItem.IsChecked =
+                this.activeRules.IgnoreMissingFinalLineEnding;
+
+            List<string> ignored = new List<string>();
+
+            if (this.activeRules.IgnoreLeadingAndTrailingWhitespace)
+            {
+                ignored.Add("leading and trailing whitespace");
+            }
+
+            if (this.activeRules.IgnoreAllWhitespace)
+            {
+                ignored.Add("all whitespace");
+            }
+
+            if (this.activeRules.IgnoreCase)
+            {
+                ignored.Add("case");
+            }
+
+            if (this.activeRules.IgnoreLineEndings)
+            {
+                ignored.Add("line endings");
+            }
+
+            if (this.activeRules.IgnoreMissingFinalLineEnding)
+            {
+                ignored.Add("missing final line ending");
+            }
+
+            this.ExactComparisonMenuItem.IsChecked = ignored.Count == 0;
+            this.ActiveRules.Text = ignored.Count == 0
+                ? "Exact comparison"
+                : $"Ignoring: {string.Join(", ", ignored)}";
+        }
+
+        /// <summary>
         /// Displays a file error while preserving the previous comparison.
         /// </summary>
         /// <param name="filePath">The full path of the file that failed.</param>
@@ -938,6 +1073,7 @@ namespace CodeDiffStudio
             this.OpenRightButton.IsEnabled = canOpen;
             this.OpenLeftMenuItem.IsEnabled = canOpen;
             this.OpenRightMenuItem.IsEnabled = canOpen;
+            this.OptionsMenuItem.IsEnabled = canOpen;
 
             // Refresh and Swap both work with one file or two.
             bool hasFileReady =
@@ -949,6 +1085,7 @@ namespace CodeDiffStudio
             this.SwapButton.IsEnabled = hasFileReady;
             this.SwapMenuItem.IsEnabled = hasFileReady;
 
+            this.ShowActiveRules();
             this.UpdateDifferenceNavigation();
         }
 

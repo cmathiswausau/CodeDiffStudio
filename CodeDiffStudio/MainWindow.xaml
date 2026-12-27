@@ -115,6 +115,8 @@
                 Height="Auto" />
             <RowDefinition
                 Height="Auto" />
+            <RowDefinition
+                Height="Auto" />
         </Grid.RowDefinitions>
         <!-- The minimum widths stop the splitter from hiding a pane. -->
         <Grid.ColumnDefinitions>
@@ -165,6 +167,41 @@
                     IsCheckable="True"
                     IsChecked="True"
                     Click="SynchronizeScrolling_Click" />
+            </MenuItem>
+            <MenuItem
+                x:Name="OptionsMenuItem"
+                Header="_Options">
+                <MenuItem
+                    x:Name="ExactComparisonMenuItem"
+                    Header="E_xact Comparison"
+                    IsCheckable="True"
+                    Click="ExactComparison_Click" />
+                <Separator />
+                <MenuItem
+                    x:Name="IgnoreOuterWhitespaceMenuItem"
+                    Header="Ignore Leading and _Trailing Whitespace"
+                    IsCheckable="True"
+                    Click="ComparisonRule_Click" />
+                <MenuItem
+                    x:Name="IgnoreAllWhitespaceMenuItem"
+                    Header="Ignore All _Whitespace"
+                    IsCheckable="True"
+                    Click="ComparisonRule_Click" />
+                <MenuItem
+                    x:Name="IgnoreCaseMenuItem"
+                    Header="Ignore _Case"
+                    IsCheckable="True"
+                    Click="ComparisonRule_Click" />
+                <MenuItem
+                    x:Name="IgnoreLineEndingsMenuItem"
+                    Header="Ignore _Line Endings"
+                    IsCheckable="True"
+                    Click="ComparisonRule_Click" />
+                <MenuItem
+                    x:Name="IgnoreFinalLineEndingMenuItem"
+                    Header="Ignore _Missing Final Line Ending"
+                    IsCheckable="True"
+                    Click="ComparisonRule_Click" />
             </MenuItem>
             <MenuItem Header="_Tools">
                 <MenuItem
@@ -397,11 +434,19 @@
                     Text="Selected" />
             </StackPanel>
         </StackPanel>
-        <TextBox
-            x:Name="ComparisonStatus"
+        <!-- Says which differences the result below ignores. -->
+        <TextBlock
+            x:Name="ActiveRules"
             Grid.Row="4"
             Grid.ColumnSpan="3"
             Margin="0,8,0,0"
+            Foreground="{StaticResource InkBrush}"
+            TextWrapping="Wrap" />
+        <TextBox
+            x:Name="ComparisonStatus"
+            Grid.Row="5"
+            Grid.ColumnSpan="3"
+            Margin="0,4,0,0"
             Padding="6,4"
             BorderBrush="{StaticResource SlateBrush}"
             BorderThickness="4,1,1,1"

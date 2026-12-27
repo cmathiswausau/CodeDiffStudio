@@ -226,7 +226,7 @@ namespace CodeDiffStudio.UiTests
 
                     Assert.AreEqual(string.Empty, window.LeftFileContents.Text);
                     Assert.AreEqual(string.Empty, window.RightFileContents.Text);
-                    Assert.AreEqual("Files are identical.", window.ComparisonStatus.Text);
+                    Assert.AreEqual("Text is identical.", window.ComparisonStatus.Text);
                 }
                 finally
                 {

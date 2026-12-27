@@ -63,7 +63,7 @@ namespace CodeDiffStudio.UiTests
                     await window.LoadFileAsync(PaneSelection.Left, this.alphaPath);
                     await window.LoadFileAsync(PaneSelection.Right, this.alphaPath);
 
-                    Assert.AreEqual("Files are identical.", window.ComparisonStatus.Text);
+                    Assert.AreEqual("Text is identical.", window.ComparisonStatus.Text);
                     Assert.IsFalse(window.PreviousDifferenceButton.IsEnabled);
                     Assert.IsFalse(window.NextDifferenceButton.IsEnabled);
 

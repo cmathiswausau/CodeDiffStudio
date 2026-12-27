@@ -27,6 +27,7 @@ dotnet run --project CodeDiffStudio/CodeDiffStudio.csproj
 - **Open files:** use **File → Open Left** (**Ctrl+O**) or **File → Open Right** (**Ctrl+Shift+O**), or the **...** button beside each path.
 - **Refresh:** **File → Refresh**, the refresh button between the paths, or **F5** reloads the open files from disk. It works with one file open or two.
 - **Swap sides:** **Tools → Swap Left/Right** (**Alt+T**, **S**) or the **⇄** button exchanges the panes and compares again in the new direction. With only one file open, Swap moves it to the other side. Files on disk are never changed.
+- **Ignore differences:** the **Options** menu (**Alt+O**) can ignore leading and trailing whitespace, all whitespace, case, line endings, or a missing final line ending. Changing a rule compares the open files again. The line above the result lists the active rules, and the result says when text is equal only because of them. **Options → Exact Comparison** (**Alt+O**, **X**) turns every rule off. The app starts with an exact comparison.
 - **Move between differences:** **F7** for the next difference and **Shift+F7** for the previous one, or the arrow buttons below the panes. After the last difference it starts again at the first.
 - **Scroll together:** both panes scroll as one. Turn this off or on with **View → Synchronized Scrolling**.
 - **Resize the panes:** drag the bar between them, or select it with the keyboard and press the left or right arrow key.

@@ -93,7 +93,7 @@ namespace CodeDiffStudio.UiTests
                 async window =>
                 {
                     await window.RefreshFilesAsync();
-                    Assert.AreEqual("Files are identical.", window.ComparisonStatus.Text);
+                    Assert.AreEqual("Text is identical.", window.ComparisonStatus.Text);
                 });
         }
 
