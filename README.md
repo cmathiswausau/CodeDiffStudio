@@ -25,7 +25,7 @@ dotnet run --project CodeDiffStudio/CodeDiffStudio.csproj
 ## Using the app
 
 - **Open files:** use **File → Open Left** (**Ctrl+O**) or **File → Open Right** (**Ctrl+Shift+O**), or the **...** button beside each path.
-- **Refresh:** **File → Refresh**, the refresh button between the paths, or **F5** reloads both files from disk.
+- **Refresh:** **File → Refresh**, the refresh button between the paths, or **F5** reloads the open files from disk. It works with one file open or two.
 - **Swap sides:** **Tools → Swap Left/Right** (**Alt+T**, **S**) or the **⇄** button exchanges the panes and compares again in the new direction. With only one file open, Swap moves it to the other side. Files on disk are never changed.
 - **Move between differences:** **F7** for the next difference and **Shift+F7** for the previous one, or the arrow buttons below the panes. After the last difference it starts again at the first.
 - **Scroll together:** both panes scroll as one. Turn this off or on with **View → Synchronized Scrolling**.
