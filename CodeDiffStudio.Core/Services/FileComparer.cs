@@ -21,15 +21,60 @@ namespace CodeDiffStudio.Core
             string[] newLines,
             CancellationToken cancellationToken = default)
         {
+            return this.Compare(
+                originalLines,
+                newLines,
+                ComparisonRules.Exact,
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// Compares lines under the given rules while preserving matches after insertions and removals.
+        /// </summary>
+        /// <param name="originalLines">The lines from the original file.</param>
+        /// <param name="newLines">The lines from the new file.</param>
+        /// <param name="rules">The differences to ignore.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>The completed comparison results.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before the comparison completed.
+        /// </exception>
+        /// <exception cref="ArgumentNullException">Either line array or the rules are null.</exception>
+        public ComparisonResults Compare(
+            string[] originalLines,
+            string[] newLines,
+            ComparisonRules rules,
+            CancellationToken cancellationToken = default)
+        {
             ArgumentNullException.ThrowIfNull(originalLines);
             ArgumentNullException.ThrowIfNull(newLines);
+            ArgumentNullException.ThrowIfNull(rules);
             cancellationToken.ThrowIfCancellationRequested();
+
+            long matchingCells =
+                ((long)originalLines.Length + 1) *
+                ((long)newLines.Length + 1);
+
+            if (matchingCells > ComparisonLimits.MaximumLineMatchingCells)
+            {
+                throw new ComparisonLimitExceededException();
+            }
+
+            ComparableLine[] originalComparableLines = this.BuildComparableLines(
+                originalLines,
+                rules,
+                cancellationToken);
+
+            ComparableLine[] newComparableLines = this.BuildComparableLines(
+                newLines,
+                rules,
+                cancellationToken);
 
             List<LineDifference> lineDifferences = new List<LineDifference>();
 
             int[,] matchingLineTable = this.BuildMatchingLineTable(
-                originalLines,
-                newLines,
+                originalComparableLines,
+                newComparableLines,
                 cancellationToken);
 
             int originalIndex = 0;
@@ -50,7 +95,8 @@ namespace CodeDiffStudio.Core
                 {
                     differenceType = DifferenceType.Removed;
                 }
-                else if (originalLines[originalIndex] == newLines[newIndex])
+                else if (originalComparableLines[originalIndex].Matches(
+                    newComparableLines[newIndex]))
                 {
                     differenceType = DifferenceType.Unchanged;
                 }
@@ -92,9 +138,16 @@ namespace CodeDiffStudio.Core
 
                 if (differenceType == DifferenceType.Modified)
                 {
-                    characterDifferences = this.BuildCharacterDifferences(
-                        originalLines[originalLineNumber - 1],
-                        newLines[newLineNumber - 1],
+                    ComparableLine originalLine = originalComparableLines[originalLineNumber - 1];
+                    ComparableLine newLine = newComparableLines[newLineNumber - 1];
+
+                    characterDifferences = this.MapToSourcePositions(
+                        this.BuildCharacterDifferences(
+                            originalLine.GetTextToCompare(newLine),
+                            newLine.GetTextToCompare(originalLine),
+                            cancellationToken),
+                        originalLine,
+                        newLine,
                         cancellationToken);
                 }
 
@@ -135,8 +188,34 @@ namespace CodeDiffStudio.Core
             string newText,
             CancellationToken cancellationToken = default)
         {
+            return this.CompareText(
+                originalText,
+                newText,
+                ComparisonRules.Exact,
+                cancellationToken);
+        }
+
+        /// <summary>
+        /// Compares file text under the given rules.
+        /// </summary>
+        /// <param name="originalText">The text from the original file.</param>
+        /// <param name="newText">The text from the new file.</param>
+        /// <param name="rules">The differences to ignore.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>The completed comparison results.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before the comparison completed.
+        /// </exception>
+        /// <exception cref="ArgumentNullException">Either text input or the rules are null.</exception>
+        public ComparisonResults CompareText(
+            string originalText,
+            string newText,
+            ComparisonRules rules,
+            CancellationToken cancellationToken = default)
+        {
             ArgumentNullException.ThrowIfNull(originalText);
             ArgumentNullException.ThrowIfNull(newText);
+            ArgumentNullException.ThrowIfNull(rules);
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -172,7 +251,7 @@ namespace CodeDiffStudio.Core
                 newText,
                 cancellationToken);
 
-            return this.Compare(originalLines, newLines, cancellationToken);
+            return this.Compare(originalLines, newLines, rules, cancellationToken);
         }
 
         /// <summary>
@@ -330,6 +409,32 @@ namespace CodeDiffStudio.Core
                     startIndex,
                     newEnd - startIndex),
             });
+        }
+
+        /// <summary>
+        /// Prepares lines for comparison by leaving out what the rules ignore.
+        /// </summary>
+        /// <param name="lines">The source lines.</param>
+        /// <param name="rules">The differences to ignore.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>One comparable line for each source line.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before every line was prepared.
+        /// </exception>
+        private ComparableLine[] BuildComparableLines(
+            string[] lines,
+            ComparisonRules rules,
+            CancellationToken cancellationToken)
+        {
+            ComparableLine[] comparableLines = new ComparableLine[lines.Length];
+
+            for (int index = 0; index < lines.Length; index++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                comparableLines[index] = new ComparableLine(lines[index], rules);
+            }
+
+            return comparableLines;
         }
 
         /// <summary>
@@ -509,20 +614,11 @@ namespace CodeDiffStudio.Core
         /// <param name="cancellationToken">The token used to request cancellation.</param>
         /// <returns>The table of matching line counts.</returns>
         private int[,] BuildMatchingLineTable(
-            string[] originalLines,
-            string[] newLines,
+            ComparableLine[] originalLines,
+            ComparableLine[] newLines,
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-
-            long matchingCells =
-                ((long)originalLines.Length + 1) *
-                ((long)newLines.Length + 1);
-
-            if (matchingCells > ComparisonLimits.MaximumLineMatchingCells)
-            {
-                throw new ComparisonLimitExceededException();
-            }
 
             int[,] matchingLineTable =
                 new int[originalLines.Length + 1, newLines.Length + 1];
@@ -539,7 +635,7 @@ namespace CodeDiffStudio.Core
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    if (originalLines[originalIndex] == newLines[newIndex])
+                    if (originalLines[originalIndex].Matches(newLines[newIndex]))
                     {
                         matchingLineTable[originalIndex, newIndex] =
                             1 + matchingLineTable[originalIndex + 1, newIndex + 1];
@@ -554,6 +650,56 @@ namespace CodeDiffStudio.Core
             }
 
             return matchingLineTable;
+        }
+
+        /// <summary>
+        /// Converts ranges found in the compared text to ranges in the source lines. A range is
+        /// split where an ignored character lies inside it.
+        /// </summary>
+        /// <param name="differences">The ranges found in the compared text.</param>
+        /// <param name="originalLine">The original line.</param>
+        /// <param name="newLine">The new line.</param>
+        /// <param name="cancellationToken">The token used to request cancellation.</param>
+        /// <returns>The changed ranges in the source lines.</returns>
+        /// <exception cref="OperationCanceledException">
+        /// Cancellation was requested before every range was converted.
+        /// </exception>
+        private IReadOnlyList<CharacterDifference> MapToSourcePositions(
+            IReadOnlyList<CharacterDifference> differences,
+            ComparableLine originalLine,
+            ComparableLine newLine,
+            CancellationToken cancellationToken)
+        {
+            List<CharacterDifference> sourceDifferences = new List<CharacterDifference>();
+
+            foreach (CharacterDifference difference in differences)
+            {
+                int originalIndex = difference.OriginalStartIndex;
+                int originalEnd = originalIndex + difference.OriginalLength;
+                int newIndex = difference.NewStartIndex;
+                int newEnd = newIndex + difference.NewLength;
+
+                while (originalIndex < originalEnd || newIndex < newEnd)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+
+                    int originalLength =
+                        originalLine.CountAdjacentCharacters(originalIndex, originalEnd);
+                    int newLength =
+                        newLine.CountAdjacentCharacters(newIndex, newEnd);
+
+                    sourceDifferences.Add(new CharacterDifference(
+                        originalLine.GetSourceStart(originalIndex, originalLength),
+                        originalLength,
+                        newLine.GetSourceStart(newIndex, newLength),
+                        newLength));
+
+                    originalIndex += originalLength;
+                    newIndex += newLength;
+                }
+            }
+
+            return sourceDifferences.AsReadOnly();
         }
 
         /// <summary>

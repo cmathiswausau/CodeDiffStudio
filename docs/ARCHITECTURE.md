@@ -1,7 +1,7 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for the v0.1 release. The v0.1 acceptance results are recorded in
+date for the comparison rules in v0.2 (#115). The v0.1 acceptance results are recorded in
 issues #21 and #22.
 
 ## Project boundaries
@@ -160,8 +160,35 @@ COMPARISON_LIMITS_VERIFICATION.md for measurements.
 FileComparer aligns lines using longest common subsequence matching,
 then finds changed UTF-16 ranges within modified lines. Line and
 character matching use separate tables; they are expected to diverge as
-comparison features grow. Text comparison preserves CRLF, LF, CR, and
-final-newline differences.
+comparison features grow. By default, comparison is exact and preserves
+CRLF, LF, CR, and final-newline differences.
+
+ComparisonRules lists the differences a comparison ignores. Every rule is
+off by default, and `ComparisonRules.Exact` is the set with none on. Pass
+rules to CompareText to use them. The window does not offer them yet (#60).
+
+- IgnoreLeadingAndTrailingWhitespace: whitespace at the start and end of a
+  line.
+- IgnoreAllWhitespace: whitespace anywhere in a line. When both whitespace
+  rules are on, this one decides.
+- IgnoreCase: uppercase and lowercase letters are equal. It uses the
+  invariant culture, so Windows language settings do not change the answer.
+- IgnoreLineEndings: CRLF, LF and CR are equal.
+- IgnoreMissingFinalLineEnding: it does not matter if only one file ends
+  with a line ending.
+
+The whitespace rules never cover line endings, and no rule ignores a blank
+line that only one file has.
+
+For each line, ComparableLine holds the text left after the rules are
+applied and the source position of each remaining character. FileComparer
+compares that text, then converts changed ranges back to source positions,
+leaving out ignored characters. Results always hold the original text and
+line numbers.
+
+`ComparisonResults.AreIdentical` means the text is exactly equal.
+`AreEqualUnderRules` means no differences remain after the rules are
+applied.
 
 Comparison methods accept an optional CancellationToken and check it
 during processing. Cancellation throws OperationCanceledException.
@@ -194,6 +221,9 @@ converted into ordinary file-access messages.
 - FileComparerTests: line comparison and line-ending behavior.
 - FileComparerValidationTests: invalid comparison inputs and limits.
 - FileComparerCancellationTests: cancellation contracts.
+- ComparisonRulesTests: each ignore rule alone and combined, Unicode case
+  matching, language settings, highlighting inside changed lines, limits and
+  cancellation with rules on.
 - FileComparerSummaryTests: changed-line and block summaries.
 - CharacterDifferenceTests: character ranges within modified lines.
 - DifferenceBlockTests: grouping changed lines into blocks.
