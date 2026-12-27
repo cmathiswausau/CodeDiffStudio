@@ -206,7 +206,7 @@ namespace CodeDiffStudio.UiTests
                     Assert.AreEqual("Right · alpha.txt", window.RightFileName.Text);
                     Assert.AreEqual(string.Empty, window.LeftFileContents.Text);
                     StringAssert.StartsWith(window.RightFileContents.Text, "one");
-                    Assert.IsFalse(window.RefreshButton.IsEnabled);
+                    Assert.IsTrue(window.RefreshButton.IsEnabled);
                     Assert.AreEqual("Open two files to compare.", window.ComparisonStatus.Text);
                 }
                 finally

@@ -132,7 +132,8 @@ open it.
 
 - Open replaces one pane's file. With only one file loaded, nothing is
   compared.
-- Refresh reloads both files from disk and compares them again.
+- Refresh reloads each loaded file from disk. With both files loaded it
+  compares them again; with only one, nothing is compared.
 - Swap exchanges the loaded snapshots without reading the disk. With both
   files loaded it compares in the new direction and keeps the selected
   difference block. With one file loaded it moves that file to the other
@@ -208,8 +209,8 @@ converted into ordinary file-access messages.
   wrapping, the position text, and disabled navigation without a
   comparison or with identical files.
 - MainWindowRefreshTests (UiTests): when Refresh is available, reloading
-  changed files, and keeping the previous comparison when a file is
-  missing.
+  one or two changed files, and keeping the previous text and comparison
+  when a file is missing.
 - MainWindowErrorTests (UiTests): missing, invalid-text, oversized and
   too-many-lines files show an error naming the file, the previous
   comparison stays visible, and a valid retry clears the error.

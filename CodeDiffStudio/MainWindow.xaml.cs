@@ -292,50 +292,73 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Reloads both selected files and displays the new comparison after it succeeds.
+        /// Reloads each loaded file from disk. When both panes have files, they are compared again.
+        /// The panes change only after everything succeeds.
         /// </summary>
         /// <returns>A task that completes when the refresh finishes.</returns>
         internal async Task RefreshFilesAsync()
         {
+            FileSnapshot? leftFile = this.leftSnapshot;
+            FileSnapshot? rightFile = this.rightSnapshot;
+
             if (this.isFileOperationRunning ||
-                this.leftSnapshot is not FileSnapshot leftFile ||
-                this.rightSnapshot is not FileSnapshot rightFile)
+                (leftFile is null && rightFile is null))
             {
                 return;
             }
 
-            string pathBeingRead = leftFile.FilePath;
+            string pathBeingRead = string.Empty;
 
             await this.RunFileOperationAsync(
                 "Refresh",
                 async token =>
                 {
-                    FileSnapshot newLeftSnapshot =
-                        await this.textFileReader.ReadAsync(leftFile.FilePath, token);
+                    FileSnapshot? newLeftSnapshot = null;
+                    if (leftFile is not null)
+                    {
+                        pathBeingRead = leftFile.FilePath;
+                        newLeftSnapshot =
+                            await this.textFileReader.ReadAsync(leftFile.FilePath, token);
+                    }
 
-                    pathBeingRead = rightFile.FilePath;
-                    FileSnapshot newRightSnapshot =
-                        await this.textFileReader.ReadAsync(rightFile.FilePath, token);
+                    FileSnapshot? newRightSnapshot = null;
+                    if (rightFile is not null)
+                    {
+                        pathBeingRead = rightFile.FilePath;
+                        newRightSnapshot =
+                            await this.textFileReader.ReadAsync(rightFile.FilePath, token);
+                    }
 
-                    ComparisonResults results = await Task.Run(
-                        () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
-                        token);
+                    ComparisonResults? results = null;
+                    if (newLeftSnapshot is not null && newRightSnapshot is not null)
+                    {
+                        results = await Task.Run(
+                            () => this.fileComparer.CompareText(newLeftSnapshot.Text, newRightSnapshot.Text, token),
+                            token);
+                    }
 
                     token.ThrowIfCancellationRequested();
 
                     this.leftSnapshot = newLeftSnapshot;
                     this.rightSnapshot = newRightSnapshot;
-                    this.LeftFileContents.Text = newLeftSnapshot.Text;
-                    this.RightFileContents.Text = newRightSnapshot.Text;
+                    this.ShowFileInPane(PaneSelection.Left, newLeftSnapshot);
+                    this.ShowFileInPane(PaneSelection.Right, newRightSnapshot);
 
-                    this.DisplayComparisonResults(results);
+                    if (results is null)
+                    {
+                        this.ComparisonStatus.Text = "Open two files to compare.";
+                    }
+                    else
+                    {
+                        this.DisplayComparisonResults(results);
+                    }
                 },
                 ex =>
                 {
                     if (ex is ComparisonLimitExceededException)
                     {
                         this.ShowFileError(
-                            $"{leftFile.FilePath}\n{rightFile.FilePath}",
+                            $"{leftFile?.FilePath}\n{rightFile?.FilePath}",
                             "refresh the comparison",
                             ex.Message);
                     }
@@ -636,7 +659,7 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Refreshes the selected file pair when the button is clicked.
+        /// Reloads the loaded files when the Refresh button or menu item is clicked.
         /// </summary>
         /// <param name="sender">The button that raised the event.</param>
         /// <param name="e">The click event data.</param>
@@ -916,20 +939,15 @@ namespace CodeDiffStudio
             this.OpenLeftMenuItem.IsEnabled = canOpen;
             this.OpenRightMenuItem.IsEnabled = canOpen;
 
-            bool canRefresh =
-                canOpen &&
-                this.leftSnapshot is not null &&
-                this.rightSnapshot is not null;
-
-            this.RefreshButton.IsEnabled = canRefresh;
-            this.RefreshMenuItem.IsEnabled = canRefresh;
-
-            bool canSwap =
+            // Refresh and Swap both work with one file or two.
+            bool hasFileReady =
                 canOpen &&
                 (this.leftSnapshot is not null || this.rightSnapshot is not null);
 
-            this.SwapButton.IsEnabled = canSwap;
-            this.SwapMenuItem.IsEnabled = canSwap;
+            this.RefreshButton.IsEnabled = hasFileReady;
+            this.RefreshMenuItem.IsEnabled = hasFileReady;
+            this.SwapButton.IsEnabled = hasFileReady;
+            this.SwapMenuItem.IsEnabled = hasFileReady;
 
             this.UpdateDifferenceNavigation();
         }
