@@ -64,6 +64,18 @@ namespace CodeDiffStudio.Tests
                         newSnapshot.Text);
 
                 Assert.AreEqual(expectedIdentical, results.AreIdentical);
+
+                comparer.CompareText(
+                    originalSnapshot.Text,
+                    newSnapshot.Text,
+                    new ComparisonRules
+                    {
+                        IgnoreAllWhitespace = true,
+                        IgnoreCase = true,
+                        IgnoreLineEndings = true,
+                        IgnoreMissingFinalLineEnding = true,
+                    });
+
                 Assert.AreEqual(originalText, originalSnapshot.Text);
                 Assert.AreEqual(newText, newSnapshot.Text);
 

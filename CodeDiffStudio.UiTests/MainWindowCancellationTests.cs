@@ -201,10 +201,37 @@ namespace CodeDiffStudio.UiTests
             /// </summary>
             public bool PauseNextComparison { get; set; }
 
-            /// <inheritdoc />
+            /// <summary>
+            /// Compares text exactly, pausing first if a pause was requested.
+            /// </summary>
+            /// <param name="originalText">The original file text.</param>
+            /// <param name="newText">The new file text.</param>
+            /// <param name="cancellationToken">The token, which this comparer ignores.</param>
+            /// <returns>The completed comparison results.</returns>
             public ComparisonResults CompareText(
                 string originalText,
                 string newText,
+                CancellationToken cancellationToken = default)
+            {
+                return this.CompareText(
+                    originalText,
+                    newText,
+                    ComparisonRules.Exact,
+                    cancellationToken);
+            }
+
+            /// <summary>
+            /// Compares text under the given rules, pausing first if a pause was requested.
+            /// </summary>
+            /// <param name="originalText">The original file text.</param>
+            /// <param name="newText">The new file text.</param>
+            /// <param name="rules">The differences to ignore.</param>
+            /// <param name="cancellationToken">The token, which this comparer ignores.</param>
+            /// <returns>The completed comparison results.</returns>
+            public ComparisonResults CompareText(
+                string originalText,
+                string newText,
+                ComparisonRules rules,
                 CancellationToken cancellationToken = default)
             {
                 if (this.PauseNextComparison)
@@ -214,7 +241,7 @@ namespace CodeDiffStudio.UiTests
                     this.gate.Wait(TimeSpan.FromSeconds(10), CancellationToken.None);
                 }
 
-                return this.comparer.CompareText(originalText, newText, CancellationToken.None);
+                return this.comparer.CompareText(originalText, newText, rules, CancellationToken.None);
             }
 
             /// <summary>
@@ -225,7 +252,9 @@ namespace CodeDiffStudio.UiTests
                 this.gate.Set();
             }
 
-            /// <inheritdoc />
+            /// <summary>
+            /// Releases the gate that holds the paused comparison.
+            /// </summary>
             public void Dispose()
             {
                 this.gate.Dispose();

@@ -27,13 +27,34 @@ namespace CodeDiffStudio.Core
         }
 
         /// <summary>
-        /// Gets a value indicating whether the compared items are identical.
+        /// Gets a value indicating whether no differences remain under the rules used. The text may
+        /// still differ in ways the rules ignore; see <see cref="AreIdentical" />.
+        /// </summary>
+        public bool AreEqualUnderRules
+        {
+            get
+            {
+                return this.DifferenceCount == 0;
+            }
+        }
+
+        /// <summary>
+        /// Gets a value indicating whether the compared text is exactly equal, with nothing ignored.
         /// </summary>
         public bool AreIdentical
         {
             get
             {
-                return this.DifferenceCount == 0;
+                foreach (LineDifference line in this.LineDifferences)
+                {
+                    if (line.DifferenceType != DifferenceType.Unchanged ||
+                        line.OriginalText != line.NewText)
+                    {
+                        return false;
+                    }
+                }
+
+                return true;
             }
         }
 
