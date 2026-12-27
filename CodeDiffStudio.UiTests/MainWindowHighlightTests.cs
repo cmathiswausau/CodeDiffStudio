@@ -118,7 +118,7 @@ namespace CodeDiffStudio.UiTests
 
                     await window.LoadFileAsync(PaneSelection.Right, this.leftPath);
 
-                    Assert.AreEqual("Files are identical.", window.ComparisonStatus.Text);
+                    Assert.AreEqual("Text is identical.", window.ComparisonStatus.Text);
                     Assert.AreEqual(string.Empty, GetRanges(window.LeftFileContents));
                     Assert.AreEqual(string.Empty, GetRanges(window.RightFileContents));
                 }

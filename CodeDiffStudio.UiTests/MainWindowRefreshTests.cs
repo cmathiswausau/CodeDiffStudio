@@ -233,7 +233,7 @@ namespace CodeDiffStudio.UiTests
 
                     await window.RefreshFilesAsync();
 
-                    Assert.AreEqual("Files are identical.", window.ComparisonStatus.Text);
+                    Assert.AreEqual("Text is identical.", window.ComparisonStatus.Text);
                     StringAssert.Contains(window.LeftFileContents.Text, "TWO");
                     Assert.IsFalse(window.NextDifferenceButton.IsEnabled);
                 }

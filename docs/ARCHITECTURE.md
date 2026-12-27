@@ -1,7 +1,7 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for the comparison rules in v0.2 (#115). The v0.1 acceptance results are recorded in
+date for the Options menu in v0.2 (#60). The v0.1 acceptance results are recorded in
 issues #21 and #22.
 
 ## Project boundaries
@@ -50,9 +50,10 @@ DecoderFallbackException.
 
 ## File operations in the WPF app
 
-Open, Refresh, and Swap are file operations. Only one runs at a time:
-while one runs, Open, Refresh, Swap, and difference navigation are
-disabled. All three run through `MainWindow.RunFileOperationAsync`, which:
+Open, Refresh, Swap, and changing a comparison rule are file operations.
+Only one runs at a time: while one runs, Open, Refresh, Swap, the Options
+menu, and difference navigation are disabled. All of them run through
+`MainWindow.RunFileOperationAsync`, which:
 
 1. Creates a cancellation source. Escape requests cancellation.
 2. Runs the operation's work, which reads any files it needs (Open and
@@ -138,6 +139,21 @@ open it.
   files loaded it compares in the new direction and keeps the selected
   difference block. With one file loaded it moves that file to the other
   pane and resets the original pane.
+- Changing a rule in the Options menu compares the loaded snapshots again
+  without reading the disk. With fewer than two files loaded, the rule is
+  kept for the next comparison.
+
+`MainWindow.activeRules` holds the rules for the result on screen, and
+Open, Refresh and Swap use them too. It changes only after a comparison
+succeeds, so a cancelled or failed rule change keeps the previous rules.
+`ShowActiveRules` sets the menu's check marks and the line above the result
+from that field. Exact Comparison is checked when no rule is on. The rules
+are not saved; every new window starts with an exact comparison.
+
+The result has three wordings: "Text is identical.", "Text is equal under
+the active rules, but not identical." and "Files differ." with the number of
+difference blocks. The first two say "text" because files with the same text
+can still have different bytes, for example a different encoding.
 
 ## Limits
 
@@ -165,7 +181,7 @@ CRLF, LF, CR, and final-newline differences.
 
 ComparisonRules lists the differences a comparison ignores. Every rule is
 off by default, and `ComparisonRules.Exact` is the set with none on. Pass
-rules to CompareText to use them. The window does not offer them yet (#60).
+rules to CompareText to use them. The window offers them in the Options menu.
 
 - IgnoreLeadingAndTrailingWhitespace: whitespace at the start and end of a
   line.
@@ -263,6 +279,11 @@ converted into ordinary file-access messages.
   ignored, and the operation works again afterward.
 - MainWindowLayoutTests (UiTests): the splitter resizes both panes without
   hiding either, and File > Exit closes the window.
+- MainWindowRuleTests (UiTests): each Options menu rule turned on and off;
+  the active rules and result wording; Exact Comparison showing ignored
+  differences again in files that also have a real change; rules used by Open,
+  Refresh and Swap; gaps redrawn; the previous rules kept after Esc or an
+  error; access keys and screen reader names; source files unchanged.
 - MainWindowScrollTests (UiTests): panes scroll together in both
   directions, up to both ends and for unequal files; one scroll moves each
   pane once; the menu item turns it off and on; navigation keeps the panes
@@ -271,7 +292,8 @@ converted into ordinary file-access messages.
 UI tests run one at a time. Most never show the window. The focus tests
 in MainWindowPaneTests show it off-screen because keyboard focus needs a
 shown window, and they move focus directly rather than sending key
-presses. The tests in MainWindowGapTests and MainWindowScrollTests and the
+presses. The tests in MainWindowGapTests, MainWindowRuleTests and
+MainWindowScrollTests and the
 drawing tests in MainWindowHighlightTests and MainWindowMarkerTests also
 show it off-screen, to measure lines, scroll or draw it to a picture. Tests
 load files through the internal `LoadFileAsync` (the part of Open after
@@ -295,6 +317,7 @@ This mapping identifies responsibility and how each story is verified.
 | #17 Line numbers and synchronized scrolling | Editor panes, ScrollSynchronizer and WPF scrolling | WPF checks for line numbers and the sideways mouse wheel. Automated UI tests for alignment, scrolling with unequal file lengths, and turning synchronization off and on. |
 | #18 Identical/different status | FileComparer, ComparisonResults, MainWindow | Automated equality and summary tests; WPF checks after Open, Refresh, and Swap. |
 | #19 Clear errors | TextFileReader and MainWindow error handling | Automated failure tests; WPF checks for readable messages, recovery, and preservation of the previous comparison. |
+| #60 Active rules and filtered equality | ComparisonRules, ComparisonResults, MainWindow | Automated UI tests for the menu, wording, counts and unchanged files; WPF checks for the menu by keyboard and with a screen reader. |
 
 ## Test fixture conventions
 
