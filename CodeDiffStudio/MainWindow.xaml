@@ -281,11 +281,22 @@
                     AutomationProperties.Name="Left file full path"
                     AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
             </DockPanel>
+            <TextBox
+                x:Name="LeftFileDetails"
+                Margin="0,2,0,0"
+                Background="Transparent"
+                BorderThickness="0"
+                IsReadOnly="True"
+                TextWrapping="Wrap"
+                Visibility="Collapsed"
+                ToolTip="Files with identical text can still have different bytes, for example a different encoding."
+                AutomationProperties.HelpText="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                AutomationProperties.Name="Left file encoding and line endings" />
         </StackPanel>
         <StackPanel
             Grid.Row="1"
             Grid.Column="1"
-            VerticalAlignment="Bottom"
+            VerticalAlignment="Top"
             Margin="4,4,0,4">
             <Button
                 x:Name="SwapButton"
@@ -342,6 +353,17 @@
                     AutomationProperties.Name="Right file full path"
                     AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
             </DockPanel>
+            <TextBox
+                x:Name="RightFileDetails"
+                Margin="0,2,0,0"
+                Background="Transparent"
+                BorderThickness="0"
+                IsReadOnly="True"
+                TextWrapping="Wrap"
+                Visibility="Collapsed"
+                ToolTip="Files with identical text can still have different bytes, for example a different encoding."
+                AutomationProperties.HelpText="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                AutomationProperties.Name="Right file encoding and line endings" />
         </StackPanel>
         <avalonEdit:TextEditor
             x:Name="LeftFileContents"
