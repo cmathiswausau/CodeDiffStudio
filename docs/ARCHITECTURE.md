@@ -67,6 +67,7 @@ A cancelled or failed operation leaves the previous comparison on screen
 and reports the result in the status box. `Helpers/FileErrorMessages`
 chooses the recovery advice for Open and Refresh errors, and
 `Helpers/FilePathDisplay` shortens long paths in the pane headers.
+`Helpers/FileMetadataDisplay` describes a file's encoding and line endings.
 
 The status box and the difference position are announced to screen readers
 through `MainWindow.Announce`, which raises a UI Automation notification.
@@ -160,7 +161,13 @@ themselves show a check mark (`CheckMenuItemStyle`). Both styles are in
 The result has three wordings: "Text is identical.", "Text is equal under
 the active rules, but not identical." and "Files differ." with the number of
 difference blocks. The first two say "text" because files with the same text
-can still have different bytes, for example a different encoding.
+can still have different bytes, for example a different encoding. When the
+encoding or BOM differs, the identical result says so.
+
+Each pane shows its file's encoding, BOM and line endings under the path.
+`ShowFileInPane` sets that text from the snapshot's FileMetadata, so it changes
+together with the file and stays the same when a file cannot be read.
+`FileMetadataDisplay` chooses the words.
 
 ## Limits
 
@@ -286,6 +293,9 @@ converted into ordinary file-access messages.
   ignored, and the operation works again afterward.
 - MainWindowLayoutTests (UiTests): the splitter resizes both panes without
   hiding either, and File > Exit closes the window.
+- FileMetadataDisplayTests and MainWindowDetailsTests (UiTests): the words for
+  each encoding and line-ending style; the details follow their file, stay after
+  an error and wrap in a narrow pane; the result when only storage differs.
 - MainWindowRuleTests (UiTests): each Options menu rule turned on and off;
   the whitespace choice; the dots and check marks;
   the active rules and result wording; the reset showing ignored
@@ -300,7 +310,7 @@ converted into ordinary file-access messages.
 UI tests run one at a time. Most never show the window. The focus tests
 in MainWindowPaneTests show it off-screen because keyboard focus needs a
 shown window, and they move focus directly rather than sending key
-presses. The tests in MainWindowGapTests, MainWindowRuleTests and
+presses. The tests in MainWindowDetailsTests, MainWindowGapTests, MainWindowRuleTests and
 MainWindowScrollTests and the
 drawing tests in MainWindowHighlightTests and MainWindowMarkerTests also
 show it off-screen, to measure lines, scroll or draw it to a picture. Tests

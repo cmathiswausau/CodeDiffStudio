@@ -546,7 +546,13 @@ namespace CodeDiffStudio
 
             if (results.AreIdentical)
             {
-                this.lastComparisonSummary = "Text is identical.";
+                bool isStoredDifferently =
+                    this.leftSnapshot?.Metadata.EncodingName != this.rightSnapshot?.Metadata.EncodingName ||
+                    this.leftSnapshot?.Metadata.HasByteOrderMark != this.rightSnapshot?.Metadata.HasByteOrderMark;
+
+                this.lastComparisonSummary = isStoredDifferently
+                    ? "Text is identical, but the files are not. Their encoding or BOM is different."
+                    : "Text is identical.";
             }
             else if (results.AreEqualUnderRules)
             {
@@ -887,6 +893,7 @@ namespace CodeDiffStudio
             string side = isLeftPane ? "Left" : "Right";
             TextBlock fileName = isLeftPane ? this.LeftFileName : this.RightFileName;
             TextBox pathBox = isLeftPane ? this.LeftFilePath : this.RightFilePath;
+            TextBox fileDetails = isLeftPane ? this.LeftFileDetails : this.RightFileDetails;
             ICSharpCode.AvalonEdit.TextEditor fileContents =
                 isLeftPane ? this.LeftFileContents : this.RightFileContents;
 
@@ -896,6 +903,8 @@ namespace CodeDiffStudio
                 fileName.Text = $"{side} · No file selected";
                 pathBox.Tag = null;
                 pathBox.Text = string.Empty;
+                fileDetails.Text = string.Empty;
+                fileDetails.Visibility = Visibility.Collapsed;
                 return;
             }
 
@@ -903,6 +912,8 @@ namespace CodeDiffStudio
             fileName.Text = $"{side} · {Path.GetFileName(snapshot.FilePath)}";
             pathBox.Tag = snapshot.FilePath;
             this.UpdateFilePathDisplay(pathBox);
+            fileDetails.Text = FileMetadataDisplay.GetDisplayText(snapshot.Metadata);
+            fileDetails.Visibility = Visibility.Visible;
         }
 
         /// <summary>
@@ -1114,8 +1125,8 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Turns on the chosen whitespace item and turns the other two off. Choosing the one that is
-        /// already on changes nothing.
+        /// Turns on the chosen whitespace item and turns the other two off. Choosing the one that
+        /// is already on changes nothing.
         /// </summary>
         /// <param name="sender">The whitespace menu item.</param>
         /// <param name="e">The click event data.</param>
