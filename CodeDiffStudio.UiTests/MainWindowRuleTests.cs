@@ -381,7 +381,14 @@ namespace CodeDiffStudio.UiTests
             try
             {
                 MenuItem[] items = window.OptionsMenuItem.Items.OfType<MenuItem>().ToArray();
-                Assert.AreEqual(7, items.Length);
+                MenuItem[] commands =
+                [
+                    window.ExactComparisonMenuItem,
+                    window.SaveSettingsNowMenuItem,
+                    window.SaveSettingsAsMenuItem,
+                    window.LoadSettingsMenuItem,
+                ];
+                Assert.AreEqual(11, items.Length);
 
                 char[] accessKeys = items
                     .Select(item => (string)item.Header)
@@ -394,9 +401,9 @@ namespace CodeDiffStudio.UiTests
                     AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(item);
                     Assert.AreEqual(((string)item.Header).Replace("_", string.Empty), peer.GetName());
 
-                    // The reset is a command, so it has no on or off state to read.
-                    bool isReset = item == window.ExactComparisonMenuItem;
-                    Assert.AreEqual(isReset, peer.GetPattern(PatternInterface.Toggle) is null);
+                    // A command has no on or off state to read.
+                    bool isCommand = commands.Contains(item);
+                    Assert.AreEqual(isCommand, peer.GetPattern(PatternInterface.Toggle) is null);
                 }
             }
             finally

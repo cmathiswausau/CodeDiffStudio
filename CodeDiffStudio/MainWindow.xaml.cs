@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -6,6 +7,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using CodeDiffStudio.Core;
 using CodeDiffStudio.Rendering;
 using ICSharpCode.AvalonEdit;
@@ -114,6 +116,16 @@ namespace CodeDiffStudio
         private FileSnapshot? rightSnapshot;
 
         /// <summary>
+        /// Indicates whether the settings are saved when the window closes.
+        /// </summary>
+        private bool saveSettingsAutomatically = true;
+
+        /// <summary>
+        /// Contains the path of the settings file, or null when this window saves no settings.
+        /// </summary>
+        private string? settingsPath;
+
+        /// <summary>
         /// Initializes a new instance of the <see cref="MainWindow" /> class.
         /// </summary>
         public MainWindow()
@@ -160,6 +172,39 @@ namespace CodeDiffStudio
                 this.RightFileContents.TextArea.TextView);
 
             this.UpdateFileControls();
+        }
+
+        /// <summary>
+        /// Gets the folder where the file windows start while no last folder is known, or null to use
+        /// the folder the app runs from.
+        /// </summary>
+        internal string? DefaultFolder { get; private set; }
+
+        /// <summary>
+        /// Gets the folder of the last file opened for comparison, or null when there is none.
+        /// </summary>
+        internal string? LastFileFolder { get; private set; }
+
+        /// <summary>
+        /// Gets the folder of the last settings file the user chose, or null when there is none.
+        /// </summary>
+        internal string? LastSettingsFolder { get; private set; }
+
+        /// <summary>
+        /// Chooses the folder where a file window starts: the last folder, then the default folder,
+        /// then the folder the app runs from. A folder that is blank or gone is skipped.
+        /// </summary>
+        /// <param name="lastFolder">The folder used last time, or null when there is none.</param>
+        /// <param name="defaultFolder">The default folder, or null when none was set.</param>
+        /// <returns>The folder where the file window starts.</returns>
+        internal static string GetStartFolder(string? lastFolder, string? defaultFolder)
+        {
+            if (Directory.Exists(lastFolder))
+            {
+                return lastFolder;
+            }
+
+            return Directory.Exists(defaultFolder) ? defaultFolder : AppContext.BaseDirectory;
         }
 
         /// <summary>
@@ -257,6 +302,7 @@ namespace CodeDiffStudio
 
                     this.leftSnapshot = proposedLeft;
                     this.rightSnapshot = proposedRight;
+                    this.LastFileFolder = Path.GetDirectoryName(filePath);
                     this.ShowFileInPane(paneSelection, snapshot);
 
                     if (results is null)
@@ -486,6 +532,132 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Loads the comparison rules from a settings file and compares the open files again. When
+        /// the file cannot be used, the current rules stay. The window and automatic saving stay as
+        /// they are.
+        /// </summary>
+        /// <param name="filePath">The full path of the settings file.</param>
+        /// <returns>A task that completes when the rules are applied.</returns>
+        internal async Task LoadSettingsAsync(string filePath)
+        {
+            if (this.isFileOperationRunning)
+            {
+                return;
+            }
+
+            AppSettings settings;
+
+            try
+            {
+                settings = SettingsFile.Load(filePath);
+            }
+            catch (Exception ex) when (
+                ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                this.ShowFileError(
+                    filePath,
+                    "load the settings",
+                    "The file is damaged or cannot be read. The current settings have not changed.");
+                return;
+            }
+
+            this.LastSettingsFolder = Path.GetDirectoryName(filePath);
+            this.ShowSettingsMessage("Settings loaded.");
+            await this.ChangeRulesAsync(settings.Rules);
+        }
+
+        /// <summary>
+        /// Saves the current settings to a file and shows whether it worked.
+        /// </summary>
+        /// <param name="filePath">The full path of the settings file.</param>
+        /// <param name="rulesOnly">
+        /// True to save only the comparison rules, or false to save the window layout and automatic
+        /// saving too.
+        /// </param>
+        internal void SaveSettings(string filePath, bool rulesOnly)
+        {
+            try
+            {
+                if (rulesOnly)
+                {
+                    SettingsFile.SaveRules(filePath, this.activeRules);
+                    this.LastSettingsFolder = Path.GetDirectoryName(filePath);
+                }
+                else
+                {
+                    SettingsFile.Save(filePath, this.GetSettings());
+                }
+
+                this.ShowSettingsMessage("Settings saved.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                this.ShowFileError(
+                    filePath,
+                    "save the settings",
+                    "Check that the file can be changed, then try again.");
+            }
+        }
+
+        /// <summary>
+        /// Restores the settings saved in a file and saves them there again when the window closes.
+        /// Call this before the window is shown. When the file is missing or cannot be used, the
+        /// window keeps its defaults.
+        /// </summary>
+        /// <param name="filePath">The full path of the settings file.</param>
+        internal void UseSettingsFile(string filePath)
+        {
+            this.settingsPath = filePath;
+
+            try
+            {
+                AppSettings settings = SettingsFile.Load(filePath);
+
+                this.saveSettingsAutomatically = settings.SaveAutomatically;
+                this.SaveSettingsAutomaticallyMenuItem.IsChecked = settings.SaveAutomatically;
+                this.activeRules = settings.Rules;
+                this.DefaultFolder = settings.DefaultFolder;
+                this.LastFileFolder = settings.LastFileFolder;
+                this.LastSettingsFolder = settings.LastSettingsFolder;
+                this.RestoreLayout(settings);
+                this.ShowActiveRules();
+            }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                // Nothing has been saved yet, so this is the first run.
+            }
+            catch (Exception ex) when (
+                ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                this.ComparisonStatus.Text =
+                    "The saved settings could not be read, so the defaults are used. Open two files to compare.";
+            }
+        }
+
+        /// <summary>
+        /// Saves the settings when the window closes, if automatic saving is on.
+        /// </summary>
+        /// <param name="e">The event data.</param>
+        protected override void OnClosing(CancelEventArgs e)
+        {
+            base.OnClosing(e);
+
+            if (this.settingsPath is null || !this.saveSettingsAutomatically)
+            {
+                return;
+            }
+
+            try
+            {
+                SettingsFile.Save(this.settingsPath, this.GetSettings());
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // The window still closes. The previous settings stay in the file.
+            }
+        }
+
+        /// <summary>
         /// Starts listening for Windows messages once the window exists.
         /// </summary>
         /// <param name="e">The event data.</param>
@@ -602,6 +774,120 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Turns automatic saving on or off, and saves the settings so the choice is remembered.
+        /// </summary>
+        /// <param name="sender">The Save Settings Automatically menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private void SaveSettingsAutomatically_Click(object sender, RoutedEventArgs e)
+        {
+            this.saveSettingsAutomatically = this.SaveSettingsAutomaticallyMenuItem.IsChecked;
+
+            if (this.settingsPath is not null)
+            {
+                this.SaveSettings(this.settingsPath, false);
+            }
+        }
+
+        /// <summary>
+        /// Saves the settings right away.
+        /// </summary>
+        /// <param name="sender">The Save Settings Now menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private void SaveSettingsNow_Click(object sender, RoutedEventArgs e)
+        {
+            if (this.settingsPath is not null)
+            {
+                this.SaveSettings(this.settingsPath, false);
+            }
+        }
+
+        /// <summary>
+        /// Shows a message about the settings, followed by the current comparison result.
+        /// </summary>
+        /// <param name="message">The message to show.</param>
+        private void ShowSettingsMessage(string message)
+        {
+            this.ComparisonStatus.Text =
+                $"{message} {this.lastComparisonSummary ?? "Open two files to compare."}";
+            Announce(this.ComparisonStatus);
+        }
+
+        /// <summary>
+        /// Lets the user choose a settings file to load.
+        /// </summary>
+        /// <param name="sender">The Load Settings menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private async void LoadSettings_Click(object sender, RoutedEventArgs e)
+        {
+            var picker = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Load settings",
+                Filter = "Settings files (*.json)|*.json|All files (*.*)|*.*",
+                CheckFileExists = true,
+                InitialDirectory = GetStartFolder(this.LastSettingsFolder, this.DefaultFolder),
+            };
+
+            if (picker.ShowDialog(this) == true)
+            {
+                await this.LoadSettingsAsync(picker.FileName);
+            }
+        }
+
+        /// <summary>
+        /// Lets the user choose a file to save the comparison rules in.
+        /// </summary>
+        /// <param name="sender">The Save Settings As menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private void SaveSettingsAs_Click(object sender, RoutedEventArgs e)
+        {
+            var picker = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Save settings as",
+                Filter = "Settings files (*.json)|*.json|All files (*.*)|*.*",
+                FileName = "CodeDiff Studio settings.json",
+                InitialDirectory = GetStartFolder(this.LastSettingsFolder, this.DefaultFolder),
+            };
+
+            if (picker.ShowDialog(this) == true)
+            {
+                this.SaveSettings(picker.FileName, true);
+            }
+        }
+
+        /// <summary>
+        /// Collects the current window layout, rules and last folders, ready to save.
+        /// </summary>
+        /// <returns>The current settings.</returns>
+        private AppSettings GetSettings()
+        {
+            // While the window is maximized or minimized, use the size and position it returns to.
+            Rect bounds = this.WindowState == WindowState.Normal
+                ? new Rect(this.Left, this.Top, this.Width, this.Height)
+                : this.RestoreBounds;
+
+            double leftWidth = this.LeftPaneColumn.Width.Value;
+            double rightWidth = this.RightPaneColumn.Width.Value;
+
+            // A window that was never shown has no position yet.
+            bool hasPosition = double.IsFinite(bounds.Left) && double.IsFinite(bounds.Top);
+
+            return new AppSettings
+            {
+                DefaultFolder = this.DefaultFolder,
+                IsWindowMaximized = this.WindowState == WindowState.Maximized,
+                LastFileFolder = this.LastFileFolder,
+                LastSettingsFolder = this.LastSettingsFolder,
+                LeftPaneShare = leftWidth / (leftWidth + rightWidth),
+                Rules = this.activeRules,
+                SaveAutomatically = this.saveSettingsAutomatically,
+                WindowHeight = hasPosition ? bounds.Height : null,
+                WindowLeft = hasPosition ? bounds.Left : null,
+                WindowTop = hasPosition ? bounds.Top : null,
+                WindowWidth = hasPosition ? bounds.Width : null,
+            };
+        }
+
+        /// <summary>
         /// Scrolls the pane under the mouse when the wheel moves sideways. WPF has no event for
         /// this, so the Windows message is handled directly.
         /// </summary>
@@ -713,6 +999,7 @@ namespace CodeDiffStudio
             {
                 Title = pickerTitle,
                 CheckFileExists = true,
+                InitialDirectory = GetStartFolder(this.LastFileFolder, this.DefaultFolder),
             };
 
             if (picker.ShowDialog(this) != true)
@@ -761,6 +1048,50 @@ namespace CodeDiffStudio
         private async void Refresh_Click(object sender, RoutedEventArgs e)
         {
             await this.RefreshFilesAsync();
+        }
+
+        /// <summary>
+        /// Restores the window's size and position and the splitter. A position that no connected
+        /// monitor shows is left out, so Windows chooses one that can be seen.
+        /// </summary>
+        /// <param name="settings">The settings to restore.</param>
+        private void RestoreLayout(AppSettings settings)
+        {
+            if (settings.WindowWidth is double width && settings.WindowHeight is double height)
+            {
+                this.Width = Math.Clamp(
+                    width,
+                    this.MinWidth,
+                    Math.Max(this.MinWidth, SystemParameters.VirtualScreenWidth));
+                this.Height = Math.Clamp(
+                    height,
+                    this.MinHeight,
+                    Math.Max(this.MinHeight, SystemParameters.VirtualScreenHeight));
+            }
+
+            // Check the middle of the title bar, because that is where the window can be dragged.
+            if (settings.WindowLeft is double left &&
+                settings.WindowTop is double top &&
+                ScreenPosition.IsOnMonitor(
+                    left + (this.Width / 2),
+                    top + (SystemParameters.CaptionHeight / 2),
+                    VisualTreeHelper.GetDpi(this)))
+            {
+                this.Left = left;
+                this.Top = top;
+            }
+
+            if (settings.IsWindowMaximized)
+            {
+                // Wait until the window exists. Maximizing it sooner always uses the main monitor.
+                this.SourceInitialized += (sender, e) => this.WindowState = WindowState.Maximized;
+            }
+
+            if (settings.LeftPaneShare > 0 && settings.LeftPaneShare < 1)
+            {
+                this.LeftPaneColumn.Width = new GridLength(settings.LeftPaneShare, GridUnitType.Star);
+                this.RightPaneColumn.Width = new GridLength(1 - settings.LeftPaneShare, GridUnitType.Star);
+            }
         }
 
         /// <summary>
