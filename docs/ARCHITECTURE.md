@@ -1,7 +1,7 @@
 # Application Architecture
 
 This note records the current implementation. It was last brought up to
-date for the whitespace choice in v0.2 (#126). The v0.1 acceptance results are recorded in
+date for the settings file in v0.2 (#116). The v0.1 acceptance results are recorded in
 issues #21 and #22.
 
 ## Project boundaries
@@ -149,7 +149,7 @@ Open, Refresh and Swap use them too. It changes only after a comparison
 succeeds, so a cancelled or failed rule change keeps the previous rules.
 `ShowActiveRules` sets the menu's marks and the line above the result from
 that field. Reset to Exact Comparison turns every rule off and is disabled
-when none is on. The rules are not saved; every new window starts with an exact comparison.
+when none is on. The rules are saved with the other settings.
 
 Whitespace is a choice of three items, because ignoring all whitespace
 already covers the start and end of a line. `WhitespaceChoice_Click` keeps
@@ -168,6 +168,44 @@ Each pane shows its file's encoding, BOM and line endings under the path.
 `ShowFileInPane` sets that text from the snapshot's FileMetadata, so it changes
 together with the file and stays the same when a file cannot be read.
 `FileMetadataDisplay` chooses the words.
+
+## Settings
+
+`AppSettings` in Core holds what the app keeps between runs: the window's
+size, position and maximized state, the splitter position, the active rules,
+whether to save automatically, and the folders below. It never holds file
+text. `SettingsFile` saves and loads it as readable JSON at
+`%LOCALAPPDATA%\CodeDiff Studio\settings.json`. A save writes a temporary file
+first, so a failed save leaves the previous settings whole. A missing setting
+gets its default and an unknown one is ignored, so a file from a newer version
+still loads.
+
+`App.OnStartup` creates the window and calls `UseSettingsFile` before showing
+it. A window created without that call has no settings file and never saves, so
+the UI tests cannot touch the real one. A missing, damaged or unreadable file
+never stops the app: the defaults are used, and a damaged or unreadable file is
+reported in the status box.
+
+`Helpers/ScreenPosition` checks that the middle of the title bar would be on a
+connected monitor. If not, Windows chooses the position. A maximized window is
+maximized only once it exists, because doing it sooner always uses the main
+monitor.
+
+The settings are saved when the window closes. Stopping the app from the
+debugger skips that. The Options menu adds:
+
+- Save Settings Automatically: on by default. When it is off, closing does not
+  save. Clicking it also saves right away, so the choice is remembered.
+- Save Settings Now: saves everything to the app's own settings file.
+- Save Settings As and Load Settings: use a file the user chooses and handle
+  only the comparison rules, so loading never moves the window. Loading compares
+  the open files again. An unusable file shows a message and changes nothing.
+
+`MainWindow.GetStartFolder` chooses where a file window starts: the last folder
+used, then `DefaultFolder` from the settings file, then the folder the app runs
+from. A folder that is blank or gone is skipped. Open and the settings commands
+each remember their own last folder. `DefaultFolder` has no menu command; it is
+changed in the settings file while the app is closed.
 
 ## Limits
 
@@ -261,6 +299,15 @@ converted into ordinary file-access messages.
 - ComparisonIntegrityTests: source files are unchanged by loading and
   comparing.
 - ComparisonResultsTests: result summary behavior.
+- SettingsFileTests: saving and loading every setting; missing, damaged, partial
+  and newer files; a failed save keeps the previous file; and only known settings
+  are written.
+- MainWindowSettingsTests (UiTests): the window, splitter and rules come back; a
+  position outside every monitor and impossible sizes are corrected; bad files do
+  not stop the window; automatic saving off and on; and loading changes only the
+  rules.
+- MainWindowStartFolderTests (UiTests): the last folders are remembered
+  separately and come back, and the order of last, default and app folder.
 - MainWindowStartupTests (UiTests): command availability and empty panes
   in a new window.
 - MainWindowSwapTests (UiTests): Swap with no files, one file, two files,
@@ -336,6 +383,7 @@ This mapping identifies responsibility and how each story is verified.
 | #18 Identical/different status | FileComparer, ComparisonResults, MainWindow | Automated equality and summary tests; WPF checks after Open, Refresh, and Swap. |
 | #19 Clear errors | TextFileReader and MainWindow error handling | Automated failure tests; WPF checks for readable messages, recovery, and preservation of the previous comparison. |
 | #60 Active rules and filtered equality | ComparisonRules, ComparisonResults, MainWindow | Automated UI tests for the menu, wording, counts and unchanged files; WPF checks for the menu by keyboard and with a screen reader. |
+| #116 App settings file | AppSettings, SettingsFile, ScreenPosition, App, MainWindow | Automated save, load, bad-file and start-folder tests with a temporary folder; WPF checks for the Options menu commands, the file windows and restarting on two monitors. |
 
 ## Test fixture conventions
 

@@ -121,11 +121,13 @@
         <!-- The minimum widths stop the splitter from hiding a pane. -->
         <Grid.ColumnDefinitions>
             <ColumnDefinition
+                x:Name="LeftPaneColumn"
                 Width="*"
                 MinWidth="160" />
             <ColumnDefinition
                 Width="Auto" />
             <ColumnDefinition
+                x:Name="RightPaneColumn"
                 Width="*"
                 MinWidth="160" />
         </Grid.ColumnDefinitions>
@@ -207,6 +209,25 @@
                     x:Name="ExactComparisonMenuItem"
                     Header="Reset to E_xact Comparison"
                     Click="ExactComparison_Click" />
+                <Separator />
+                <MenuItem
+                    x:Name="SaveSettingsAutomaticallyMenuItem"
+                    Header="Save Settings A_utomatically"
+                    Style="{StaticResource CheckMenuItemStyle}"
+                    IsChecked="True"
+                    Click="SaveSettingsAutomatically_Click" />
+                <MenuItem
+                    x:Name="SaveSettingsNowMenuItem"
+                    Header="Save Settings _Now"
+                    Click="SaveSettingsNow_Click" />
+                <MenuItem
+                    x:Name="SaveSettingsAsMenuItem"
+                    Header="_Save Settings As"
+                    Click="SaveSettingsAs_Click" />
+                <MenuItem
+                    x:Name="LoadSettingsMenuItem"
+                    Header="Loa_d Settings"
+                    Click="LoadSettings_Click" />
             </MenuItem>
             <MenuItem Header="_Tools">
                 <MenuItem
