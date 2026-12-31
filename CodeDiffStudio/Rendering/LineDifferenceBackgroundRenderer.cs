@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Media;
 using ICSharpCode.AvalonEdit.Document;
 using ICSharpCode.AvalonEdit.Rendering;
@@ -11,11 +12,6 @@ namespace CodeDiffStudio.Rendering
     /// </summary>
     internal class LineDifferenceBackgroundRenderer : IBackgroundRenderer
     {
-        /// <summary>
-        /// The width of the mark drawn when a line ending differs.
-        /// </summary>
-        private const double LineEndingMarkWidth = 6;
-
         /// <summary>
         /// Gets the changed character ranges assigned to document line numbers. Each range counts
         /// from the start of its line and may include the line ending.
@@ -113,6 +109,49 @@ namespace CodeDiffStudio.Rendering
         }
 
         /// <summary>
+        /// Draws a symbol after a line's text to show that its line ending differs.
+        /// </summary>
+        /// <param name="textView">The editor view to draw on.</param>
+        /// <param name="drawingContext">The drawing surface.</param>
+        /// <param name="visualLine">The line to draw.</param>
+        /// <param name="textArea">The part of the line that holds its text, without any gap.</param>
+        private static void DrawLineEndingMark(
+            TextView textView,
+            DrawingContext drawingContext,
+            VisualLine visualLine,
+            Rect textArea)
+        {
+            Typeface typeface = new Typeface(
+                TextElement.GetFontFamily(textView),
+                FontStyles.Normal,
+                FontWeights.Bold,
+                FontStretches.Normal);
+
+            FormattedText mark = new FormattedText(
+                DifferenceMarkerMargin.LineEnding,
+                CultureInfo.InvariantCulture,
+                FlowDirection.LeftToRight,
+                typeface,
+                TextElement.GetFontSize(textView),
+                TextElement.GetForeground(textView),
+                VisualTreeHelper.GetDpi(textView).PixelsPerDip);
+
+            double lineEnd = visualLine.GetVisualPosition(
+                visualLine.VisualLength,
+                VisualYPosition.LineTop).X - textView.ScrollOffset.X;
+
+            // Center the symbol, because its font can be taller or shorter than the line.
+            double markTop = textArea.Y + ((textArea.Height - mark.Height) / 2);
+
+            drawingContext.DrawRectangle(
+                DifferenceBrushes.ChangedCharacters,
+                null,
+                new Rect(lineEnd, textArea.Y, mark.Width, textArea.Height));
+
+            drawingContext.DrawText(mark, new Point(lineEnd, markTop));
+        }
+
+        /// <summary>
         /// Draws the changed characters of one line on top of its line background.
         /// </summary>
         /// <param name="textView">The editor view to draw on.</param>
@@ -165,14 +204,7 @@ namespace CodeDiffStudio.Rendering
 
                 if (range.EndOffset > line.Length)
                 {
-                    double lineEnd = visualLine.GetVisualPosition(
-                        visualLine.VisualLength,
-                        VisualYPosition.LineTop).X - textView.ScrollOffset.X;
-
-                    drawingContext.DrawRectangle(
-                        DifferenceBrushes.ChangedCharacters,
-                        null,
-                        new Rect(lineEnd, textArea.Y, LineEndingMarkWidth, textArea.Height));
+                    DrawLineEndingMark(textView, drawingContext, visualLine, textArea);
                 }
             }
         }

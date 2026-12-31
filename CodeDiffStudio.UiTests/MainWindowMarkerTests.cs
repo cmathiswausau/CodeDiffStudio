@@ -86,6 +86,61 @@ namespace CodeDiffStudio.UiTests
         }
 
         /// <summary>
+        /// Verifies that a line has the line-ending symbol only when nothing else in it differs.
+        /// </summary>
+        /// <param name="leftText">The left file's text.</param>
+        /// <param name="rightText">The right file's text.</param>
+        /// <param name="ignoreWhitespace">Whether to ignore all whitespace.</param>
+        /// <param name="expected">The expected symbols in both panes.</param>
+        [STATestMethod]
+        [DataRow("same\r\n", "same\n", false, "1↵", DisplayName = "Different style")]
+        [DataRow("same\r\n", "same", false, "1↵", DisplayName = "Missing at the end")]
+        [DataRow("\r\nend", "\nend", false, "1↵", DisplayName = "Blank line")]
+        [DataRow("same \r\n", "same\r\n", false, "1~", DisplayName = "Trailing space")]
+        [DataRow("same \r\n", "same\n", false, "1~", DisplayName = "Trailing space and ending")]
+        [DataRow("one\r\n", "two\n", false, "1~", DisplayName = "Text and ending")]
+        [DataRow("same \r\n", "same", true, "1↵", DisplayName = "Ignored space and ending")]
+        public void LineEndingDifferencesHaveTheirOwnSymbol(
+            string leftText,
+            string rightText,
+            bool ignoreWhitespace,
+            string expected)
+        {
+            File.WriteAllText(this.leftPath, leftText);
+            File.WriteAllText(this.rightPath, rightText);
+
+            UiTest.Run(async () =>
+            {
+                MainWindow window = new MainWindow();
+
+                try
+                {
+                    if (ignoreWhitespace)
+                    {
+                        window.IgnoreAllWhitespaceMenuItem.IsChecked = true;
+                        window.IgnoreAllWhitespaceMenuItem.RaiseEvent(
+                            new RoutedEventArgs(MenuItem.ClickEvent));
+                    }
+
+                    await window.LoadFileAsync(PaneSelection.Left, this.leftPath);
+                    await window.LoadFileAsync(PaneSelection.Right, this.rightPath);
+
+                    Assert.AreEqual(expected, GetMarkers(window.LeftFileContents));
+                    Assert.AreEqual(expected, GetMarkers(window.RightFileContents));
+
+                    await window.SwapFilesAsync();
+
+                    Assert.AreEqual(expected, GetMarkers(window.LeftFileContents));
+                    Assert.AreEqual(expected, GetMarkers(window.RightFileContents));
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+
+        /// <summary>
         /// Verifies that the symbols are drawn beside the lines, and are gone once the files are
         /// identical.
         /// </summary>
@@ -137,12 +192,16 @@ namespace CodeDiffStudio.UiTests
             {
                 TextBlock[] items = window.DifferenceLegend.Children.OfType<TextBlock>().ToArray();
 
-                Assert.AreEqual(5, items.Length);
+                Assert.AreEqual(6, items.Length);
                 AssertLegendItem(items[0], $"{DifferenceMarkerMargin.Added} Added", DifferenceBrushes.Added);
                 AssertLegendItem(items[1], $"{DifferenceMarkerMargin.Removed} Removed", DifferenceBrushes.Removed);
                 AssertLegendItem(items[2], $"{DifferenceMarkerMargin.Modified} Changed", DifferenceBrushes.Modified);
                 AssertLegendItem(items[3], "Changed text", DifferenceBrushes.ChangedCharacters);
-                AssertLegendItem(items[4], "Selected", DifferenceBrushes.Selected);
+                AssertLegendItem(
+                    items[4],
+                    $"{DifferenceMarkerMargin.LineEnding} Line ending",
+                    DifferenceBrushes.ChangedCharacters);
+                AssertLegendItem(items[5], "Selected", DifferenceBrushes.Selected);
             }
             finally
             {

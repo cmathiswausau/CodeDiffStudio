@@ -478,6 +478,10 @@
                     Text="Changed text" />
                 <TextBlock
                     Style="{StaticResource LegendItemStyle}"
+                    Background="{x:Static rendering:DifferenceBrushes.ChangedCharacters}"
+                    Text="↵ Line ending" />
+                <TextBlock
+                    Style="{StaticResource LegendItemStyle}"
                     Background="{x:Static rendering:DifferenceBrushes.Selected}"
                     Text="Selected" />
             </StackPanel>

@@ -87,13 +87,17 @@ Difference highlight colors stay in `Rendering/DifferenceBrushes`.
 each pane's text: first the line background, then the changed characters
 of modified lines on top. It widens each changed range to whole
 characters, because part of an emoji or an accented letter has no width to
-draw. When a line ending differs, it draws a narrow mark at the end of the
-line instead. The text itself is never changed.
+draw. When a line ending differs, it draws ↵ on the same color at the end
+of the line, so it does not look like a changed space. On the longest line
+the editor may not scroll far enough to show all of that mark. The text
+itself is never changed.
 
 `Rendering/DifferenceMarkerMargin` is a narrow column beside each pane's
 line numbers. It shows + for added, − for removed and ~ for changed lines,
 so the kind of difference does not depend on color alone, and the symbol
-stays when a selected line changes color. The legend beside the difference
+stays when a selected line changes color. A changed line whose text is the
+same, apart from anything the active rules ignore, shows ↵ instead of ~ in
+both panes, because only its line ending differs. The legend beside the difference
 buttons explains the symbols and colors. It reads its colors from
 `DifferenceBrushes`, which is public because XAML can only read public
 members.
@@ -327,9 +331,11 @@ converted into ordinary file-access messages.
   display of empty, unequal-length, long-line and Unicode files.
 - MainWindowHighlightTests (UiTests): changed-character ranges in each
   pane, before and after Swap; no highlights for identical files; and the
-  highlight color drawn for letters, emoji, accents and line endings.
+  highlight color drawn for letters, emoji, accents and line endings, with a
+  symbol for a line ending and none for a changed space.
 - MainWindowMarkerTests (UiTests): the symbol for each kind of difference,
-  before and after Swap; symbols drawn only when files differ; and a legend
+  before and after Swap; ↵ only when nothing but the line ending differs;
+  symbols drawn only when files differ; and a legend
   that matches the symbols and colors.
 - MainWindowGapTests (UiTests): matching lines stay level with gaps at the
   start, middle and end, for empty files and repeated lines; text stays

@@ -19,6 +19,11 @@ namespace CodeDiffStudio.Rendering
         internal const string Added = "+";
 
         /// <summary>
+        /// The symbol for lines that differ only in their line ending.
+        /// </summary>
+        internal const string LineEnding = "↵";
+
+        /// <summary>
         /// The symbol for changed lines in both files.
         /// </summary>
         internal const string Modified = "~";
