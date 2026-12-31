@@ -175,8 +175,8 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Gets the folder where the file windows start while no last folder is known, or null to use
-        /// the folder the app runs from.
+        /// Gets the folder where the file windows start while no last folder is known, or null to
+        /// use the folder the app runs from.
         /// </summary>
         internal string? DefaultFolder { get; private set; }
 
@@ -334,6 +334,41 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Loads the comparison rules from a settings file and compares the open files again. When
+        /// the file cannot be used, the current rules stay. The window and automatic saving stay as
+        /// they are.
+        /// </summary>
+        /// <param name="filePath">The full path of the settings file.</param>
+        /// <returns>A task that completes when the rules are applied.</returns>
+        internal async Task LoadSettingsAsync(string filePath)
+        {
+            if (this.isFileOperationRunning)
+            {
+                return;
+            }
+
+            AppSettings settings;
+
+            try
+            {
+                settings = SettingsFile.Load(filePath);
+            }
+            catch (Exception ex) when (
+                ex is InvalidDataException or IOException or UnauthorizedAccessException)
+            {
+                this.ShowFileError(
+                    filePath,
+                    "load the settings",
+                    "The file is damaged or cannot be read. The current settings have not changed.");
+                return;
+            }
+
+            this.LastSettingsFolder = Path.GetDirectoryName(filePath);
+            this.ShowSettingsMessage("Settings loaded.");
+            await this.ChangeRulesAsync(settings.Rules);
+        }
+
+        /// <summary>
         /// Selects the next or previous difference block and scrolls both panes to it. Navigation
         /// wraps at either end of the comparison.
         /// </summary>
@@ -469,6 +504,39 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Saves the current settings to a file and shows whether it worked.
+        /// </summary>
+        /// <param name="filePath">The full path of the settings file.</param>
+        /// <param name="rulesOnly">
+        /// True to save only the comparison rules, or false to save the window layout and automatic
+        /// saving too.
+        /// </param>
+        internal void SaveSettings(string filePath, bool rulesOnly)
+        {
+            try
+            {
+                if (rulesOnly)
+                {
+                    SettingsFile.SaveRules(filePath, this.activeRules);
+                    this.LastSettingsFolder = Path.GetDirectoryName(filePath);
+                }
+                else
+                {
+                    SettingsFile.Save(filePath, this.GetSettings());
+                }
+
+                this.ShowSettingsMessage("Settings saved.");
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                this.ShowFileError(
+                    filePath,
+                    "save the settings",
+                    "Check that the file can be changed, then try again.");
+            }
+        }
+
+        /// <summary>
         /// Exchanges the left and right files. When both panes have files, the comparison is
         /// recomputed in the new direction. When only one pane has a file, it moves to the other
         /// pane. Files on disk are not read or changed.
@@ -528,74 +596,6 @@ namespace CodeDiffStudio
             {
                 this.currentDifferenceIndex = differenceToRestore - 1;
                 this.MoveToDifference(1);
-            }
-        }
-
-        /// <summary>
-        /// Loads the comparison rules from a settings file and compares the open files again. When
-        /// the file cannot be used, the current rules stay. The window and automatic saving stay as
-        /// they are.
-        /// </summary>
-        /// <param name="filePath">The full path of the settings file.</param>
-        /// <returns>A task that completes when the rules are applied.</returns>
-        internal async Task LoadSettingsAsync(string filePath)
-        {
-            if (this.isFileOperationRunning)
-            {
-                return;
-            }
-
-            AppSettings settings;
-
-            try
-            {
-                settings = SettingsFile.Load(filePath);
-            }
-            catch (Exception ex) when (
-                ex is InvalidDataException or IOException or UnauthorizedAccessException)
-            {
-                this.ShowFileError(
-                    filePath,
-                    "load the settings",
-                    "The file is damaged or cannot be read. The current settings have not changed.");
-                return;
-            }
-
-            this.LastSettingsFolder = Path.GetDirectoryName(filePath);
-            this.ShowSettingsMessage("Settings loaded.");
-            await this.ChangeRulesAsync(settings.Rules);
-        }
-
-        /// <summary>
-        /// Saves the current settings to a file and shows whether it worked.
-        /// </summary>
-        /// <param name="filePath">The full path of the settings file.</param>
-        /// <param name="rulesOnly">
-        /// True to save only the comparison rules, or false to save the window layout and automatic
-        /// saving too.
-        /// </param>
-        internal void SaveSettings(string filePath, bool rulesOnly)
-        {
-            try
-            {
-                if (rulesOnly)
-                {
-                    SettingsFile.SaveRules(filePath, this.activeRules);
-                    this.LastSettingsFolder = Path.GetDirectoryName(filePath);
-                }
-                else
-                {
-                    SettingsFile.Save(filePath, this.GetSettings());
-                }
-
-                this.ShowSettingsMessage("Settings saved.");
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                this.ShowFileError(
-                    filePath,
-                    "save the settings",
-                    "Check that the file can be changed, then try again.");
             }
         }
 
@@ -701,6 +701,29 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Checks whether a changed line has the same text on both sides, so that only its line
+        /// ending differs. Text that the active rules ignore does not count.
+        /// </summary>
+        /// <param name="line">The changed line.</param>
+        /// <returns>
+        /// <see langword="true" /> when only the line ending differs; otherwise, <see
+        /// langword="false" />.
+        /// </returns>
+        private bool DiffersOnlyInLineEnding(LineDifference line)
+        {
+            // These lengths leave out the line ending, so a change at or past them is in the ending.
+            int leftLength =
+                this.LeftFileContents.Document.GetLineByNumber(line.OriginalLineNumber).Length;
+            int rightLength =
+                this.RightFileContents.Document.GetLineByNumber(line.NewLineNumber).Length;
+
+            return line.CharacterDifferences.Count > 0 &&
+                line.CharacterDifferences.All(difference =>
+                    difference.OriginalStartIndex >= leftLength &&
+                    difference.NewStartIndex >= rightLength);
+        }
+
+        /// <summary>
         /// Displays the highlights and summary for a completed comparison.
         /// </summary>
         /// <param name="results">The completed comparison results.</param>
@@ -774,87 +797,6 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Turns automatic saving on or off, and saves the settings so the choice is remembered.
-        /// </summary>
-        /// <param name="sender">The Save Settings Automatically menu item.</param>
-        /// <param name="e">The click event data.</param>
-        private void SaveSettingsAutomatically_Click(object sender, RoutedEventArgs e)
-        {
-            this.saveSettingsAutomatically = this.SaveSettingsAutomaticallyMenuItem.IsChecked;
-
-            if (this.settingsPath is not null)
-            {
-                this.SaveSettings(this.settingsPath, false);
-            }
-        }
-
-        /// <summary>
-        /// Saves the settings right away.
-        /// </summary>
-        /// <param name="sender">The Save Settings Now menu item.</param>
-        /// <param name="e">The click event data.</param>
-        private void SaveSettingsNow_Click(object sender, RoutedEventArgs e)
-        {
-            if (this.settingsPath is not null)
-            {
-                this.SaveSettings(this.settingsPath, false);
-            }
-        }
-
-        /// <summary>
-        /// Shows a message about the settings, followed by the current comparison result.
-        /// </summary>
-        /// <param name="message">The message to show.</param>
-        private void ShowSettingsMessage(string message)
-        {
-            this.ComparisonStatus.Text =
-                $"{message} {this.lastComparisonSummary ?? "Open two files to compare."}";
-            Announce(this.ComparisonStatus);
-        }
-
-        /// <summary>
-        /// Lets the user choose a settings file to load.
-        /// </summary>
-        /// <param name="sender">The Load Settings menu item.</param>
-        /// <param name="e">The click event data.</param>
-        private async void LoadSettings_Click(object sender, RoutedEventArgs e)
-        {
-            var picker = new Microsoft.Win32.OpenFileDialog
-            {
-                Title = "Load settings",
-                Filter = "Settings files (*.json)|*.json|All files (*.*)|*.*",
-                CheckFileExists = true,
-                InitialDirectory = GetStartFolder(this.LastSettingsFolder, this.DefaultFolder),
-            };
-
-            if (picker.ShowDialog(this) == true)
-            {
-                await this.LoadSettingsAsync(picker.FileName);
-            }
-        }
-
-        /// <summary>
-        /// Lets the user choose a file to save the comparison rules in.
-        /// </summary>
-        /// <param name="sender">The Save Settings As menu item.</param>
-        /// <param name="e">The click event data.</param>
-        private void SaveSettingsAs_Click(object sender, RoutedEventArgs e)
-        {
-            var picker = new Microsoft.Win32.SaveFileDialog
-            {
-                Title = "Save settings as",
-                Filter = "Settings files (*.json)|*.json|All files (*.*)|*.*",
-                FileName = "CodeDiff Studio settings.json",
-                InitialDirectory = GetStartFolder(this.LastSettingsFolder, this.DefaultFolder),
-            };
-
-            if (picker.ShowDialog(this) == true)
-            {
-                this.SaveSettings(picker.FileName, true);
-            }
-        }
-
-        /// <summary>
         /// Collects the current window layout, rules and last folders, ready to save.
         /// </summary>
         /// <returns>The current settings.</returns>
@@ -922,6 +864,27 @@ namespace CodeDiffStudio
             }
 
             return 0;
+        }
+
+        /// <summary>
+        /// Lets the user choose a settings file to load.
+        /// </summary>
+        /// <param name="sender">The Load Settings menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private async void LoadSettings_Click(object sender, RoutedEventArgs e)
+        {
+            var picker = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "Load settings",
+                Filter = "Settings files (*.json)|*.json|All files (*.*)|*.*",
+                CheckFileExists = true,
+                InitialDirectory = GetStartFolder(this.LastSettingsFolder, this.DefaultFolder),
+            };
+
+            if (picker.ShowDialog(this) == true)
+            {
+                await this.LoadSettingsAsync(picker.FileName);
+            }
         }
 
         /// <summary>
@@ -1140,6 +1103,55 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Lets the user choose a file to save the comparison rules in.
+        /// </summary>
+        /// <param name="sender">The Save Settings As menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private void SaveSettingsAs_Click(object sender, RoutedEventArgs e)
+        {
+            var picker = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Save settings as",
+                Filter = "Settings files (*.json)|*.json|All files (*.*)|*.*",
+                FileName = "CodeDiff Studio settings.json",
+                InitialDirectory = GetStartFolder(this.LastSettingsFolder, this.DefaultFolder),
+            };
+
+            if (picker.ShowDialog(this) == true)
+            {
+                this.SaveSettings(picker.FileName, true);
+            }
+        }
+
+        /// <summary>
+        /// Turns automatic saving on or off, and saves the settings so the choice is remembered.
+        /// </summary>
+        /// <param name="sender">The Save Settings Automatically menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private void SaveSettingsAutomatically_Click(object sender, RoutedEventArgs e)
+        {
+            this.saveSettingsAutomatically = this.SaveSettingsAutomaticallyMenuItem.IsChecked;
+
+            if (this.settingsPath is not null)
+            {
+                this.SaveSettings(this.settingsPath, false);
+            }
+        }
+
+        /// <summary>
+        /// Saves the settings right away.
+        /// </summary>
+        /// <param name="sender">The Save Settings Now menu item.</param>
+        /// <param name="e">The click event data.</param>
+        private void SaveSettingsNow_Click(object sender, RoutedEventArgs e)
+        {
+            if (this.settingsPath is not null)
+            {
+                this.SaveSettings(this.settingsPath, false);
+            }
+        }
+
+        /// <summary>
         /// Shows the active rules near the result and as marks in the Options menu.
         /// </summary>
         private void ShowActiveRules()
@@ -1275,6 +1287,17 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Shows a message about the settings, followed by the current comparison result.
+        /// </summary>
+        /// <param name="message">The message to show.</param>
+        private void ShowSettingsMessage(string message)
+        {
+            this.ComparisonStatus.Text =
+                $"{message} {this.lastComparisonSummary ?? "Open two files to compare."}";
+            Announce(this.ComparisonStatus);
+        }
+
+        /// <summary>
         /// Swaps the files when the Swap button or menu item is clicked.
         /// </summary>
         /// <param name="sender">The button or menu item that raised the event.</param>
@@ -1371,11 +1394,12 @@ namespace CodeDiffStudio
                         this.rightBackgroundRenderer.LineBackgrounds[line.NewLineNumber] =
                             DifferenceBrushes.Modified;
 
-                        this.leftMarkerMargin.LineMarkers[line.OriginalLineNumber] =
-                            DifferenceMarkerMargin.Modified;
+                        string marker = this.DiffersOnlyInLineEnding(line)
+                            ? DifferenceMarkerMargin.LineEnding
+                            : DifferenceMarkerMargin.Modified;
 
-                        this.rightMarkerMargin.LineMarkers[line.NewLineNumber] =
-                            DifferenceMarkerMargin.Modified;
+                        this.leftMarkerMargin.LineMarkers[line.OriginalLineNumber] = marker;
+                        this.rightMarkerMargin.LineMarkers[line.NewLineNumber] = marker;
 
                         this.UpdateCharacterRanges(line);
                         break;
