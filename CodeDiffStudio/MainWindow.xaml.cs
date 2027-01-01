@@ -423,6 +423,48 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
+        /// Loads the file whose path was typed or pasted. A folder's path opens the file picker in
+        /// that folder.
+        /// </summary>
+        /// <param name="paneSelection">The pane that receives the file.</param>
+        /// <param name="typedPath">The typed path, which may have quotes around it.</param>
+        /// <returns>A task that completes when the file is loaded or the path is rejected.</returns>
+        internal async Task OpenTypedPathAsync(PaneSelection paneSelection, string typedPath)
+        {
+            // Explorer's Copy as path puts quotes around the path.
+            string path = typedPath.Trim().Trim('"').Trim();
+
+            if (this.isFileOperationRunning || path.Length == 0)
+            {
+                return;
+            }
+
+            if (!Path.IsPathFullyQualified(path))
+            {
+                this.ShowFileError(
+                    path,
+                    "open the file",
+                    @"Enter the full path, such as C:\Projects\example.txt.");
+                return;
+            }
+
+            // Checking a folder on a network drive can be slow, so keep the window responsive.
+            bool isFolder = await Task.Run(() => Directory.Exists(path));
+
+            if (isFolder)
+            {
+                string pickerTitle = paneSelection == PaneSelection.Left
+                    ? "Open left file"
+                    : "Open right file";
+                await this.OpenFileAsync(paneSelection, pickerTitle, path);
+            }
+            else
+            {
+                await this.LoadFileAsync(paneSelection, Path.GetFullPath(path));
+            }
+        }
+
+        /// <summary>
         /// Reloads each loaded file from disk. When both panes have files, they are compared again.
         /// The panes change only after everything succeeds.
         /// </summary>
@@ -784,15 +826,69 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Updates the path when its box resizes or changes keyboard focus.
+        /// Opens the typed path when Enter is pressed, or restores the loaded file's path when
+        /// Escape is pressed.
+        /// </summary>
+        /// <param name="sender">The path text box that raised the event.</param>
+        /// <param name="e">The keyboard event data.</param>
+        private async void FilePath_KeyDown(object sender, KeyEventArgs e)
+        {
+            TextBox pathBox = (TextBox)sender;
+
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                PaneSelection paneSelection = pathBox == this.LeftFilePath
+                    ? PaneSelection.Left
+                    : PaneSelection.Right;
+                await this.OpenTypedPathAsync(paneSelection, pathBox.Text);
+            }
+            else if (e.Key == Key.Escape)
+            {
+                e.Handled = true;
+                this.UpdateFilePathDisplay(pathBox);
+                pathBox.SelectAll();
+            }
+        }
+
+        /// <summary>
+        /// Moves the focus to a path box on the first click, which selects its whole path so that
+        /// pasting replaces it. Later clicks place the cursor as usual.
+        /// </summary>
+        /// <param name="sender">The path text box that was clicked.</param>
+        /// <param name="e">The mouse event data.</param>
+        private void FilePath_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+        {
+            TextBox pathBox = (TextBox)sender;
+
+            if (!pathBox.IsFocused)
+            {
+                e.Handled = true;
+                pathBox.Focus();
+            }
+        }
+
+        /// <summary>
+        /// Updates the path when its box resizes, gains focus or loses focus. Losing focus discards
+        /// a typed path that was not opened.
         /// </summary>
         /// <param name="sender">The path text box that raised the event.</param>
         /// <param name="e">The event data.</param>
         private void FilePathDisplay_Changed(object sender, RoutedEventArgs e)
         {
-            if (sender is TextBox pathBox)
+            TextBox pathBox = (TextBox)sender;
+
+            // Resizing the window must not replace a path that is being typed.
+            if (e is SizeChangedEventArgs && pathBox.IsFocused)
             {
-                this.UpdateFilePathDisplay(pathBox);
+                return;
+            }
+
+            this.UpdateFilePathDisplay(pathBox);
+
+            if (pathBox.IsFocused)
+            {
+                pathBox.SelectAll();
             }
         }
 
@@ -948,10 +1044,14 @@ namespace CodeDiffStudio
         /// </summary>
         /// <param name="paneSelection">The pane that receives the file.</param>
         /// <param name="pickerTitle">The title of the file picker.</param>
+        /// <param name="startFolder">
+        /// The folder where the picker starts, or null for the last folder used.
+        /// </param>
         /// <returns>A task that completes when the file-opening operation finishes.</returns>
         private async Task OpenFileAsync(
             PaneSelection paneSelection,
-            string pickerTitle)
+            string pickerTitle,
+            string? startFolder = null)
         {
             if (this.isFileOperationRunning)
             {
@@ -962,7 +1062,8 @@ namespace CodeDiffStudio
             {
                 Title = pickerTitle,
                 CheckFileExists = true,
-                InitialDirectory = GetStartFolder(this.LastFileFolder, this.DefaultFolder),
+                InitialDirectory = startFolder ??
+                    GetStartFolder(this.LastFileFolder, this.DefaultFolder),
             };
 
             if (picker.ShowDialog(this) != true)
@@ -1090,7 +1191,8 @@ namespace CodeDiffStudio
             }
             catch (Exception ex) when (
                 ex is ComparisonLimitExceededException or IOException or
-                UnauthorizedAccessException or DecoderFallbackException)
+                UnauthorizedAccessException or DecoderFallbackException or
+                NotSupportedException)
             {
                 showError(ex);
             }
@@ -1459,17 +1561,15 @@ namespace CodeDiffStudio
         }
 
         /// <summary>
-        /// Shows the full path for selection when focused, or shortens it to fit.
+        /// Shows the full path for editing when focused, or shortens it to fit.
         /// </summary>
         /// <param name="pathBox">The text box containing the full path in its tag.</param>
         private void UpdateFilePathDisplay(TextBox pathBox)
         {
-            if (pathBox.Tag is not string fullPath)
-            {
-                return;
-            }
+            // The tag is empty when the pane has no file.
+            string fullPath = pathBox.Tag as string ?? string.Empty;
 
-            string displayText = pathBox.IsKeyboardFocused
+            string displayText = pathBox.IsFocused
                 ? fullPath
                 : FilePathDisplay.GetDisplayText(fullPath, pathBox);
 

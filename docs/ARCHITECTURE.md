@@ -69,6 +69,15 @@ chooses the recovery advice for Open and Refresh errors, and
 `Helpers/FilePathDisplay` shortens long paths in the pane headers.
 `Helpers/FileMetadataDisplay` describes a file's encoding and line endings.
 
+A path can also be typed or pasted into a pane's path box. Enter calls
+`MainWindow.OpenTypedPathAsync`, which removes surrounding quotes, asks for
+a full path when it gets a partial one, opens the file picker for a folder
+and otherwise loads the file the same way as Open. The box's `Tag` always
+holds the loaded file's path. Escape, or leaving the box without pressing
+Enter, shows that path again, so the box never keeps the name of a file
+that is not loaded. A path to a Windows device, such as `\\.\NUL`, is
+reported like any other file that cannot be read.
+
 The status box and the difference position are announced to screen readers
 through `MainWindow.Announce`, which raises a UI Automation notification.
 It runs when an operation completes or is cancelled and when F7 moves to a
@@ -325,6 +334,10 @@ converted into ordinary file-access messages.
 - MainWindowErrorTests (UiTests): missing, invalid-text, oversized and
   too-many-lines files show an error naming the file, the previous
   comparison stays visible, and a valid retry clears the error.
+- MainWindowTypedPathTests (UiTests): Enter loads a typed or quoted path into
+  its own pane; missing, invalid and partial paths show an error and keep the
+  comparison; Esc or leaving the box restores the loaded path; resizing keeps
+  what is being typed; and Enter does nothing during another load.
 - MainWindowPaneTests (UiTests): the active-pane indicator and hint,
   keyboard navigation out of each pane and past the menu bar, rejected
   editing, and exact
@@ -366,7 +379,8 @@ shown window, and they move focus directly rather than sending key
 presses. The tests in MainWindowDetailsTests, MainWindowGapTests, MainWindowRuleTests and
 MainWindowScrollTests and the
 drawing tests in MainWindowHighlightTests and MainWindowMarkerTests also
-show it off-screen, to measure lines, scroll or draw it to a picture. Tests
+show it off-screen, to measure lines, scroll or draw it to a picture, and
+MainWindowTypedPathTests does so to send keys to the path boxes. Tests
 load files through the internal `LoadFileAsync` (the part of Open after
 the picker), and asynchronous tests run inside `UiTest.Run`, which keeps
 the WPF dispatcher working until the test finishes. Keyboard shortcuts

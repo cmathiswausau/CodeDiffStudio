@@ -293,14 +293,15 @@
                     Click="OpenLeft_Click" />
                 <TextBox
                     x:Name="LeftFilePath"
-                    IsReadOnly="True"
                     TextWrapping="NoWrap"
                     SizeChanged="FilePathDisplay_Changed"
-                    GotKeyboardFocus="FilePathDisplay_Changed"
-                    LostKeyboardFocus="FilePathDisplay_Changed"
-                    ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
+                    GotFocus="FilePathDisplay_Changed"
+                    LostFocus="FilePathDisplay_Changed"
+                    KeyDown="FilePath_KeyDown"
+                    PreviewMouseLeftButtonDown="FilePath_PreviewMouseLeftButtonDown"
+                    ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}, TargetNullValue='Type or paste a full path, then press Enter'}"
                     AutomationProperties.Name="Left file full path"
-                    AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+                    AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}, TargetNullValue='Type or paste a full path, then press Enter'}" />
             </DockPanel>
             <TextBox
                 x:Name="LeftFileDetails"
@@ -365,14 +366,15 @@
                     Click="OpenRight_Click" />
                 <TextBox
                     x:Name="RightFilePath"
-                    IsReadOnly="True"
                     TextWrapping="NoWrap"
                     SizeChanged="FilePathDisplay_Changed"
-                    GotKeyboardFocus="FilePathDisplay_Changed"
-                    LostKeyboardFocus="FilePathDisplay_Changed"
-                    ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}}"
+                    GotFocus="FilePathDisplay_Changed"
+                    LostFocus="FilePathDisplay_Changed"
+                    KeyDown="FilePath_KeyDown"
+                    PreviewMouseLeftButtonDown="FilePath_PreviewMouseLeftButtonDown"
+                    ToolTip="{Binding Tag, RelativeSource={RelativeSource Self}, TargetNullValue='Type or paste a full path, then press Enter'}"
                     AutomationProperties.Name="Right file full path"
-                    AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}}" />
+                    AutomationProperties.HelpText="{Binding Tag, RelativeSource={RelativeSource Self}, TargetNullValue='Type or paste a full path, then press Enter'}" />
             </DockPanel>
             <TextBox
                 x:Name="RightFileDetails"

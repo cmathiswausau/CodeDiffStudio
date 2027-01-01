@@ -24,7 +24,7 @@ dotnet run --project CodeDiffStudio/CodeDiffStudio.csproj
 
 ## Using the app
 
-- **Open files:** use **File → Open Left** (**Ctrl+O**) or **File → Open Right** (**Ctrl+Shift+O**), or the **...** button beside each path.
+- **Open files:** use **File → Open Left** (**Ctrl+O**) or **File → Open Right** (**Ctrl+Shift+O**), or the **...** button beside each path. You can also type or paste a full path into the box above a pane and press **Enter**; the quotes that Explorer's **Copy as path** adds are fine. A folder's path opens the file picker in that folder, and **Escape** brings back the open file's path.
 - **Refresh:** **File → Refresh**, the refresh button between the paths, or **F5** reloads the open files from disk. It works with one file open or two.
 - **Swap sides:** **Tools → Swap Left/Right** (**Alt+T**, **S**) or the **⇄** button exchanges the panes and compares again in the new direction. With only one file open, Swap moves it to the other side. Files on disk are never changed.
 - **Ignore differences:** in the **Options** menu (**Alt+O**), choose how to treat whitespace: compare all of it, ignore it at the start and end of lines, or ignore all of it. You can also ignore case, line endings, and a missing final line ending, in any combination. Changing a rule compares the open files again. The line above the result lists the active rules, and the result says when text is equal only because of them. **Options → Reset to Exact Comparison** (**Alt+O**, **X**) turns every rule off.
